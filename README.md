@@ -9,15 +9,111 @@ Type or say what you want done, and an AI model does it on your Windows computer
 > [!WARNING]
 > It controls your real computer and works on its own: it clicks, types, sends and submits. It can make mistakes. Read [Staying in control](#staying-in-control) before the first task, and stay with it until you know how it behaves.
 
-## Start
+## Set up
 
-You need Windows 10 (version 2004) or 11, 64-bit, and one of the command lines [below](#models), signed in.
+You need Windows 10 (version 2004) or 11, 64-bit, and **one** of these three AI programs. MotumRage uses the one you are signed in to, with your own plan:
+
+[Claude](#with-claude) · [Codex](#with-codex) · [Antigravity](#with-antigravity)
+
+### Step 1: install one of them and sign in
+
+Open PowerShell: press the Windows key, type `powershell`, press Enter. Then follow the part for yours.
+
+#### With Claude
+
+1. Install Claude Code ([other ways](https://code.claude.com/docs/en/setup)):
+   ```powershell
+   winget install Anthropic.ClaudeCode
+   ```
+2. Close PowerShell and open it again, so that it finds the new program.
+3. Sign in. Your browser opens:
+   ```powershell
+   claude auth login
+   ```
+4. Check that it worked. It should show `"loggedIn": true`:
+   ```powershell
+   claude auth status
+   ```
+
+#### With Codex
+
+1. Install the Codex command line ([other ways](https://github.com/openai/codex#quickstart)):
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"
+   ```
+2. Close PowerShell and open it again, so that it finds the new program.
+3. Sign in. Your browser opens:
+   ```powershell
+   codex login
+   ```
+4. Check that it worked. It should say `Logged in`:
+   ```powershell
+   codex login status
+   ```
+
+#### With Antigravity
+
+1. Install the Antigravity command line. The Antigravity desktop app alone is not enough:
+   ```powershell
+   winget install Google.AntigravityCLI
+   ```
+2. Close PowerShell and open it again, so that it finds the new program.
+3. Sign in. Your browser opens:
+   ```powershell
+   agy login
+   ```
+4. Check that it worked. It should say `Signed in as` and your address:
+   ```powershell
+   agy login --status
+   ```
+
+### Step 2: open MotumRage
 
 1. Download `MotumRage.zip` from the [latest release](https://github.com/gfmileo/MotumRage/releases/latest).
 2. Unzip it into a folder of your own, such as Documents. Not into Program Files: it writes its settings beside itself.
-3. Open `MotumRage.exe`.
+3. Open `MotumRage.exe`. Windows may say that it does not know the app, because the program is not signed. Choose **More info**, then **Run anyway**, or [run it from the source](CONTRIBUTING.md).
 
-Windows may say that it does not know the app, because the program is not signed. Choose **More info**, then **Run anyway**, or [run it from the source](CONTRIBUTING.md).
+### Step 3: choose your model
+
+Click the picture on the left of the bar and pick one. It remembers your choice.
+
+| You installed | Pick |
+|---|---|
+| Claude | **Claude Sonnet low** (already chosen), **Claude Opus low** or **Claude Haiku** |
+| Codex | **Astra 6.3 low** |
+| Antigravity | **AGY Helium low** |
+
+Until you pick, the bar says that `claude` is not installed if you use one of the others.
+
+### Step 4: try it
+
+Type `open Notepad and write hello` and press Enter. Then take your hands off the mouse and keyboard: touching them pauses it. Esc keeps it paused.
+
+### Step 5, if you like: use it from inside Claude Code, Codex or Antigravity
+
+When one of them is stuck on something only a person at the screen could do, it can hand that step to MotumRage and go on with the result.
+
+1. Open `install-skill.bat` in the MotumRage folder. It installs the skill for all three. Do this again if you move the folder.
+2. Start a new session in your program.
+3. Type the line for yours:
+
+   | In | Type |
+   |---|---|
+   | Claude Code | `/motumrage open Notepad and write hello` |
+   | Codex | `$motumrage open Notepad and write hello` |
+   | Antigravity | `/motumrage open Notepad and write hello` |
+
+4. If it asks whether it may run `task.exe`, allow it.
+
+In the middle of other work, `/motumrage this so that we can continue` is enough: it works out the step from your conversation.
+
+### If it does not work
+
+| The bar says | Do this |
+|---|---|
+| `… is not installed` | Pick the model of the program you installed (step 3). If you did, quit MotumRage and open it again: it only finds programs that were there when it started |
+| `not signed in` | Do the sign-in of step 1 again, then quit MotumRage and open it again |
+| `Trying again in … s` | The rest of the line says why: often no internet, or your plan is used up for now. It goes on by itself |
 
 ## Using it
 
@@ -35,32 +131,26 @@ Windows may say that it does not know the app, because the program is not signed
 
 - While it works on a task, pictures of the monitor it is looking at, your task and the titles of your open windows go to the company behind the model you chose, through its command line. Close what it should not see. The model does not see the bar in its pictures.
 - Speech becomes text on your computer. The first time you use the microphone, it downloads the speech model (about 150 MB) from Hugging Face.
-- `MotumRage.ini`, beside the program, holds the place of the bar and your last 10 messages as plain text. Delete it while the app is closed to forget both.
+- `MotumRage.ini`, beside the program, holds the place of the bar, the model you chose and your last 10 messages as plain text. Delete it while the app is closed to forget them.
 - `agy` saves every screenshot and task text it gets on your computer. The app deletes them when it closes, when you change the model, and at the next start with AGY after a crash.
 - MotumRage itself collects nothing.
 
 ## Models
 
-All run through their own command line and your login there. Install at least one:
-
-| In the list | Command line | Sign in with |
-|---|---|---|
-| Claude Sonnet, Opus, Haiku | `claude` | `claude auth login` |
-| AGY Helium | `agy` | `agy login` |
-| Astra 6.3 | `codex` | `codex login` |
+| In the list | Command line |
+|---|---|
+| Claude Sonnet, Opus, Haiku | `claude` |
+| Astra 6.3 | `codex` |
+| AGY Helium | `agy` |
 
 > [!NOTE]
 > If `ANTHROPIC_API_KEY` is set on your computer, Claude Code uses that key instead of your plan, and each look at the screen is billed to it. Remove the variable to use your plan. API keys for `agy` and `codex` are ignored.
 
 To add or change a model, edit `MODELS` in `brains.py`. The first entry is the default.
 
-## From Claude Code, Codex and Antigravity
+## From your own scripts
 
-`/motumrage this so that we can continue` hands the step you are stuck on to the bar, waits, and goes on with the result. In Codex it is `$motumrage`.
-
-Open `install-skill.bat` to install the skill for all three, or to update it. Do that again if you move the folder.
-
-The skill runs `task.exe "what to do"`, which works from any script too. Such a task can send and submit, but it needs your Yes in the bar before it pays, deletes or types into a terminal, whatever its text says.
+`task.exe "what to do"` hands a task to the bar, prints how it goes and ends with 0 when it is done. The skill of [step 5](#step-5-if-you-like-use-it-from-inside-claude-code-codex-or-antigravity) uses it too. Such a task can send and submit, but it needs your Yes in the bar before it pays, deletes or types into a terminal, whatever its text says.
 
 ## How it works
 

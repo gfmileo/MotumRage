@@ -361,6 +361,18 @@ class PartsTest(unittest.TestCase):
                                      (QPoint(3000, 700), [left], False), (QPoint(9000, 9000), [left, right], False), (None, [left], False), ("x", [left], False)):
             self.assertEqual(motum.reachable(place, screens), seen, place)
 
+    def test_the_chosen_model_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = lambda: QSettings(str(pathlib.Path(folder, "bar.ini")), QSettings.IniFormat)
+            first = next(iter(brains.MODELS))
+            self.assertEqual(motum.chosen(store()), first)
+            for saved, label in (*((label, label) for label in brains.MODELS), ("gone", first), (["a", "b"], first)):
+                settings = store()
+                settings.setValue("model", saved)
+                settings.sync()
+                self.assertEqual(motum.chosen(store()), label)
+            del settings
+
     def test_up_brings_the_last_ten_messages_back(self):
         with tempfile.TemporaryDirectory() as folder:
             store = lambda: QSettings(str(pathlib.Path(folder, "bar.ini")), QSettings.IniFormat)

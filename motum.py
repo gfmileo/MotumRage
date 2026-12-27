@@ -16,7 +16,7 @@ from agent import STOP, Agent, kinds
 from voice import Voice
 
 ICON = str(Path(__file__).with_name("MotumRage.ico"))
-PLACE = str(brains.HERE / "MotumRage.ini")  # where the owner put the bar, and the last messages
+PLACE = str(brains.HERE / "MotumRage.ini")  # where the owner put the bar, the model they chose, and the last messages
 EDGE, WIDTH, HEIGHT, NOTE = 14, 500, 52, 104  # the bar: room for its shadow, its size, and the most a message below it takes
 STYLE = """
 * { font-family: "Segoe UI Variable Text", "Segoe UI"; }
@@ -127,6 +127,12 @@ def reachable(place, screens: list) -> bool:
         screen.intersects(QRect(place.x() + EDGE + 20, place.y() + EDGE + 15, WIDTH - 40, HEIGHT - 30)) for screen in screens)
 
 
+def chosen(settings: QSettings) -> str:
+    """The model the owner chose last, or the first one when there is none or it is gone from the list."""
+    label = settings.value("model")
+    return label if label in list(brains.MODELS) else next(iter(brains.MODELS))
+
+
 class Bar(QWidget):
     """Always on top, see-through around its shapes, and left out of the pictures the model gets."""
 
@@ -143,7 +149,8 @@ class Bar(QWidget):
         self.setWindowIcon(QIcon(ICON))
         self.pill = QRectF(EDGE, EDGE, WIDTH, HEIGHT)
         self.news: queue.Queue = queue.Queue()
-        self.agent = Agent(lambda kind, text: self.news.put((kind, text)), next(iter(brains.MODELS)))
+        self.settings = QSettings(PLACE, QSettings.IniFormat)
+        self.agent = Agent(lambda kind, text: self.news.put((kind, text)), chosen(self.settings))
         self.voice, self.was_running, self.state = None, False, "idle"
         self.front = win.user32.GetForegroundWindow()  # before this bar takes its place
         self.task = ""
@@ -172,7 +179,6 @@ class Bar(QWidget):
         for part in (self, self.words, self.wave, self.go, self.logo):
             part.installEventFilter(self)
 
-        self.settings = QSettings(PLACE, QSettings.IniFormat)
         self.sent, self.back, self.typed = self.settings.value("sent", [], type=list), 0, ""  # back: how many messages ago the bar shows
         place, area = self.settings.value("place"), QApplication.primaryScreen().availableGeometry()
         if not reachable(place, [screen.geometry() for screen in QApplication.screens()]):
@@ -307,7 +313,7 @@ class Bar(QWidget):
             action = group.addAction(menu.addAction(" ".join(label.split())))
             action.setCheckable(True)
             action.setChecked(label == self.agent.label)
-            action.triggered.connect(lambda _=False, name=label: (self.agent.use(name), self.about("")))
+            action.triggered.connect(lambda _=False, name=label: (self.agent.use(name), self.settings.setValue("model", name), self.about("")))
         menu.addSeparator()
         menu.addAction("Quit", self.close)
         menu.exec(self.logo.mapToGlobal(self.logo.rect().bottomLeft()))
