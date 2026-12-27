@@ -1,0 +1,435 @@
+"""Run: .venv\\Scripts\\python test_motum.py      Moves no mouse and calls no model."""
+
+import pathlib
+import tempfile
+import threading
+import time
+import unittest
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest import mock
+
+import numpy as np
+from PySide6.QtCore import QPoint, QRect, QSettings
+
+import agent
+import brains
+import motum
+import task
+import win
+from agent import Agent, Reader, kinds, risk
+
+
+def frame(shade=200):
+    return win.Frame(np.full((720, 1280, 3), shade, np.uint8), 0.0, 1, (2560, 419, 2560, 1440))
+
+
+class FakeEyes:
+    count, changed_at = 2, 0.0
+
+    def __init__(self):
+        self.now = frame()
+
+    def start(self): pass
+    def settle(self, since): pass
+    def latest(self): return self.now
+    def use(self, screen): self.screen = screen
+    def screen_of(self, hwnd): return {10: 1, 20: 2}.get(hwnd, 1)
+
+
+class FakeHands(win.Hands):
+    def __init__(self, eyes):
+        super().__init__(eyes, None, None)
+        self.did, self.slow, self.fail = [], 0, None
+
+    def _do(self, action, seen, run_id):
+        if action[0] == "click":
+            self._aim(seen, *action[1:3])
+        if self.fail:
+            error, self.fail = self.fail, None
+            raise error
+        if self._sleep(self.slow, run_id):
+            self.did.append(action)
+
+
+class FakeBrain:
+    """Plays one reply per look. A reply is a list of pieces; a function in it is called."""
+
+    grid = 0
+
+    def __init__(self, replies):
+        self.replies, self.cancelled, self.prompts = list(replies), threading.Event(), []
+
+    def reset(self): self.cancelled.clear()
+    def cancel(self): self.cancelled.set()
+    def close(self): pass
+
+    def ask(self, text, jpeg, on_text):
+        self.prompts.append(text)
+        for piece in self.replies.pop(0):
+            piece() if callable(piece) else on_text(piece)
+        return not self.cancelled.is_set()
+
+
+class FakeWatch:
+    error, ready = "", threading.Event()
+    ready.set()
+
+    def __init__(self, on_user): pass
+    def start(self): pass
+    def stop(self): pass
+
+
+class AgentTest(unittest.TestCase):
+    def make(self, *replies):
+        self.seen, eyes = [], FakeEyes()
+        self.brain, self.hands = FakeBrain(replies), FakeHands(eyes)
+        self.agent = Agent(lambda *news: self.seen.append(news), "fake", eyes, self.hands, FakeWatch, lambda *_: self.brain)
+        self.agent.idle, self.agent.escaped = lambda: self.rest, lambda: self.esc
+        self.rest, self.esc = 0.0, False
+        self.agent.start()
+        return self.agent
+
+    def until(self, state, text=""):
+        end = time.time() + 5
+        while time.time() < end:
+            if self.agent.state == state and any(k == state and text in t for k, t in self.seen):
+                return
+            time.sleep(0.005)
+        self.fail(f"never {state} {text!r}: {self.seen}")
+
+    def test_acts_then_checks_then_done(self):
+        self.make(['["click", 10,', ' 20]\n["type", "hi"]\n["done", "early"]'], ['["done", "saved"]'])
+        self.agent.tell("save it")
+        self.until("idle", "saved")
+        self.assertEqual(self.hands.did, [["click", 10, 20], ["type", "hi"]])
+        self.assertIn("done was ignored", self.brain.prompts[1])
+
+    def test_pause_drops_what_is_waiting_and_goes_on_later(self):
+        self.make(['["type", "a"]["type", "b"]', lambda: time.sleep(0.05), lambda: self.agent._touched("Esc"), '["type", "c"]'],
+                  ['["done", "ok"]'])
+        self.hands.slow = 0.2
+        self.agent.tell("go")
+        self.until("paused", "Esc")
+        time.sleep(0.4)
+        self.assertEqual(self.hands.did, [])
+        self.agent.tell("but in blue")
+        self.until("idle", "ok")
+        self.assertIn("The owner added: but in blue", self.brain.prompts[1])
+
+    def touched(self):
+        touch = lambda: self.agent._touched("you used the mouse")
+        self.make([touch], ['["done", "ok"]'])
+        self.agent.tell("go")
+        self.until("paused", "you used the mouse")
+        time.sleep(0.25)
+        self.assertEqual(self.agent.state, "paused")  # the owner is still at it
+
+    def test_goes_on_when_the_owner_lets_go(self):
+        self.touched()
+        self.rest = 3.0
+        self.until("idle", "ok")
+
+    def test_stays_paused_after_esc_or_stop(self):
+        for stop in (lambda: setattr(self, "esc", True), lambda: self.agent.tell("Stop."), lambda: self.agent.pause("listening")):
+            self.touched()
+            stop()
+            time.sleep(0.25)
+            self.esc, self.rest = False, 3.0
+            time.sleep(0.25)
+            self.assertEqual(self.agent.state, "paused")
+        self.touched()
+        self.assertTrue(self.agent.pause("listening"))  # so that a cough does not end the task
+
+    def test_a_changed_spot_is_not_clicked_twice_in_a_row(self):
+        def popup(): self.agent.eyes.now = frame(20)
+        self.make([popup, '["click", 10, 20]["type", "secret"]'], [lambda: setattr(self.agent.eyes, "now", frame(200)),
+                  '["click", 10, 20]'], ['["done", "ok"]'])
+        self.agent.tell("go")
+        self.until("idle", "ok")
+        self.assertEqual(self.hands.did, [["click", 10, 20]])  # the second time it is an animation, so it acts
+        self.assertIn("the screen changed at 10,20", self.brain.prompts[1])
+
+    def test_interrupted_typing_is_not_reported_as_done(self):
+        self.make(['["type", "a long text"]', lambda: time.sleep(0.1), lambda: self.agent.tell("Stop.")], ['["done", "ok"]'])
+        self.hands.slow = 0.3
+        self.agent.tell("go")
+        self.until("paused")
+        time.sleep(0.3)
+        self.assertEqual(self.agent.state, "paused")  # "stop" is not something to go on with
+        self.agent.tell("")
+        self.until("idle", "ok")
+        self.assertIn('NOT done: ["type", "a long text"]: stopped partway', self.brain.prompts[1])
+        self.assertNotIn("\ndone:", self.brain.prompts[1])
+
+    def test_asks_and_passes_the_answer_on(self):
+        self.make(['["ask", "Send it?"]["type", "x"]'], ['["done", "sent"]'])
+        self.agent.tell("mail Dana")
+        self.until("asking", "Send it?")
+        self.agent.tell("yes")
+        self.until("idle", "sent")
+        self.assertEqual(self.hands.did, [])
+        self.assertIn('You asked "Send it?" and the owner answered: yes', self.brain.prompts[1])
+
+    def test_terminal_needs_the_owner(self):
+        for answer, allowed in (("yes", True), ("no", False)):
+            self.make(['["type", "dir"]'], ['["done", "ok"]'])
+            self.hands.fail = win.Terminal("PowerShell")
+            self.agent.tell("go")
+            self.until("asking", "PowerShell")
+            self.agent.tell(answer)
+            self.until("idle", "ok")
+            self.assertIs(self.hands.terminal_ok, allowed)
+
+    def test_a_terminal_the_owner_named_needs_no_answer(self):
+        for text, by_owner, allowed in (("run dir in PowerShell", True, True), ("run dir in PowerShell", False, False), ("run dir", True, False),
+                                        ("do it, but not in the terminal", True, False)):
+            self.make(['["done", "ok"]'])
+            self.agent.tell(text, by_owner)
+            self.until("idle", "ok")
+            self.assertIs(self.hands.terminal_ok, allowed, text)
+
+    def test_sends_without_asking_and_one_yes_lasts_for_the_task(self):
+        send, delete = '["click", 10, 20, "Send button"]', '["click", 10, 20, "Delete button"]'
+        self.make([send + delete], [delete + delete], ['["done", "ok"]'], [delete], ['["done", "fine"]'])
+        self.agent.tell("answer Dana and tidy up")
+        self.until("asking", "Clicking Delete button. Yes counts")
+        self.assertEqual(len(self.hands.did), 1)
+        self.agent.tell("yes")
+        self.until("idle", "ok")
+        self.assertEqual(len(self.hands.did), 3)
+        self.seen.clear()
+        self.agent.tell("the next task")
+        self.until("asking", "Clicking Delete button")
+
+    def test_what_the_model_asked_is_not_asked_again(self):
+        order = '["click", 10, 20, "Place order"]'
+        for answer, did in (("yes", 1), ("you decide", 0)):
+            self.make(['["ask", "Shall I place the order for $12?"]'], [order], [order])
+            self.agent.tell("get me the blue mug")
+            self.until("asking", "$12")
+            self.agent.tell(answer)
+            self.until("asking", "Clicking Place order")  # a second order is a new question
+            self.assertEqual(len(self.hands.did), did, answer)
+
+    def test_paying_needs_the_owner_each_time(self):
+        send = '["click", 10, 20, "Pay now"]'
+        self.make([f'["type", "hi"]{send}["type", "x"]'], [send], [send], ['["done", "ok"]'])
+        self.agent.tell("fill it in")
+        self.until("asking", "Clicking Pay now")
+        self.assertEqual(self.hands.did, [["type", "hi"]])
+        self.agent.tell("yes")
+        self.until("asking", "Clicking Pay now")
+        end = time.time() + 3
+        while len(self.brain.prompts) < 3 and time.time() < end:
+            time.sleep(0.005)
+        self.assertEqual(self.hands.did, [["type", "hi"], ["click", 10, 20, "Pay now"]])  # allowed once, not for good
+        while self.agent.state != "asking" and time.time() < end:
+            time.sleep(0.005)
+        self.agent.tell("no")
+        self.until("idle", "ok")
+        self.assertEqual(len(self.hands.did), 2)
+        self.assertIn("does NOT allow to pay", self.brain.prompts[3])
+
+    def test_a_task_from_another_program_can_not_allow_a_deletion(self):
+        self.make(['["click", 10, 20, "Send button"]["click", 10, 20, "Delete button"]'], ['["done", "ok"]'])
+        self.agent.tell("send it to Dana and delete the old one", by_owner=False)
+        self.until("asking", "Clicking Delete button")
+        self.assertEqual(self.hands.did, [["click", 10, 20, "Send button"]])
+
+    def test_end_drops_a_task_that_has_not_begun(self):
+        self.make(['["done", "ok"]'])
+        ready, go_on = self.agent._ready, threading.Event()
+        self.agent._ready = lambda: (go_on.wait(3), ready())
+        self.agent.said.put(None)  # keeps the agent busy, as when the model is still starting
+        time.sleep(0.2)
+        self.agent.tell("go")
+        self.agent.end()
+        go_on.set()
+        time.sleep(0.3)
+        self.assertEqual((self.agent.state, self.brain.prompts), ("idle", []))
+
+    def test_stop_with_nothing_to_stop_is_answered(self):
+        self.make()
+        self.agent.tell("Stop.")
+        self.until("idle", "Nothing to stop")
+
+    def test_end_gives_the_task_up(self):
+        self.make(['["ask", "Which one?"]'], ['["done", "ok"]'])
+        self.agent.tell("first")
+        self.until("asking")
+        self.agent.end()
+        self.until("idle", "Stopped")
+        self.agent.tell("second")
+        self.until("idle", "ok")
+        self.assertTrue(self.brain.prompts[1].startswith("Task: second\n"))
+
+    def test_open_ends_the_reply(self):
+        self.make(['["open", "Notepad"]["type", "into the wrong window"]'], ['["done", "ok"]'])
+        self.agent.tell("go")
+        self.until("idle", "ok")
+        self.assertEqual(self.hands.did, [["open", "Notepad"]])
+
+    def test_a_long_task_errors_and_silence_do_not_stop_it(self):
+        def fail(): raise brains.BrainError("no answer for 60 s")
+        self.make(["I can't"], ["hm"], ["hm"], [fail], *[['["wait", 1]']] * 400, ['["type", "a"]', fail], ['["done", "ok"]'])
+        with mock.patch.object(agent, "RETRY", (0,)):
+            self.agent.tell("go")
+            self.until("idle", "ok")
+        self.assertEqual([text for kind, text in self.seen if kind in ("paused", "asking")], [])
+        self.assertEqual([text for kind, text in self.seen if kind == "say"], [
+            "Trying again in 0 s: fake wrote no action three times in a row", *["Trying again in 0 s: no answer for 60 s"] * 2])
+        self.assertIn("done: [\"type\", \"a\"]", self.brain.prompts[-1])  # the new conversation knows how far it got
+
+    def test_the_owner_can_stop_it_while_it_waits_to_try_again(self):
+        def fail(): raise brains.BrainError("offline")
+        self.make([fail], ['["done", "ok"]'])
+        with mock.patch.object(agent, "RETRY", (60,)):
+            self.agent.tell("go")
+            end = time.time() + 5
+            while not any("Trying again in 60 s: offline" in text for _, text in self.seen) and time.time() < end:
+                time.sleep(0.005)
+            self.agent._touched("Esc")
+            self.until("paused", "Esc")
+            time.sleep(0.2)
+            self.assertEqual((self.agent.state, self.seen[-1][0]), ("paused", "paused"))
+            self.agent.tell("")
+            self.until("idle", "ok")
+
+    def test_a_model_that_reaches_for_its_own_tools_is_stopped(self):
+        def fail(): raise brains.Unsafe("Codex tried to use a tool")
+        self.make([fail])
+        self.agent.tell("go")
+        self.until("paused", "Codex tried")
+
+
+class PartsTest(unittest.TestCase):
+    def test_reader(self):
+        r = Reader()
+        self.assertEqual(r.feed('```json\n["type", "a]b[c'), [])
+        self.assertEqual(r.feed('"]'), [["type", "a]b[c"]])
+        self.assertEqual(r.feed('\n["click", 1 2]\n["wait", 5]'), ['["click", 1 2]', ["wait", 5]])
+
+    def test_check(self):
+        for good in (["click", 0, 720], ["click", 5, 5, "Save"], ["drag", 1, 2, 3, 4], ["scroll", 5, 5, -3], ["press", "ctrl+shift+s"], ["screen", 2],
+                     ["wait", 5000], ["type", ""]):
+            self.assertEqual(win.check(good, (1280, 720), 2), "", good)
+        for bad in ("x", [], [1], ["click", 1], ["click", 1, 721], ["click", -1, 5], ["click", 1, 2, 3], ["move", 1, 2, "x"], ["click", "1", 5], ["click", True, 5],
+                    ["click", float("nan"), 5], ["screen", 3], ["screen", 1.5], ["press", "ctrl+banana"], ["type", 5], ["run", "calc"]):
+            self.assertNotEqual(win.check(bad, (1280, 720), 2), "", bad)
+
+    def test_risk(self):
+        click = lambda label: ["click", 1, 2, label]
+        for owner, action, word in (
+            ("reply to Dana", click("Send"), ""), ("send it to Dana", click("Send"), ""),
+            ("write it but don't send it", click("Send"), "send"), ("fill it in, do not yet submit", click("Submit form"), "send"),
+            ("get the mug", click("Submit your order"), "pay"), ("get the mug", click("Order history"), ""), ("buy the mug", click("Buy now"), ""),
+            ("answer it, but do not send", ["press", "Ctrl+Return"], "send"), ("x", ["press", "shift+delete"], "delete"),
+            ("clean my inbox", click("Delete all"), "delete"), ("open it", click("Post title field"), ""), ("x", ["click", 1, 2], ""),
+            ("answer it", ["press", "Ctrl+Return"], ""), ("x", ["press", "ctrl+s"], ""), ("x", ["type", "delete"], ""),
+        ):
+            self.assertEqual(risk(action, owner, owner), word, (owner, action))
+        self.assertEqual((kinds("Place the order for $12?"), kinds("Which colour?")), ({"pay"}, set()))
+
+    def test_picture_to_desktop(self):
+        self.assertEqual(frame().to_desktop(640, 360), (3840, 1139))
+        self.assertEqual(replace(frame(), grid=1000).to_desktop(500, 500), (3840, 1139))
+
+    def test_a_model_that_counts_to_1000(self):
+        eyes = FakeEyes()
+        hands, seen = FakeHands(eyes), replace(frame(), grid=1000)
+        eyes.now = frame()
+        eyes.now.img[350:370, 620:660] = 0  # something appeared in the middle
+        with self.assertRaises(win.Stale):
+            hands._aim(seen, 500, 500)
+        self.assertEqual(hands._aim(seen, 900, 900), (4864, 1715))
+        self.assertEqual(brains.Agy("m", "", "a {places} b").system, f"a {brains.PLACES[1000]} b")
+
+    def test_agy_leaves_no_screenshots_or_tasks(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(brains, "HERE", pathlib.Path(folder)):
+            home = pathlib.Path(folder, "agy_home", "antigravity-cli")
+            (home / "brain").mkdir(parents=True)
+            (home / "annotations").mkdir()
+            for name in ("brain/screenshot.jpg", "annotations/title.pbtxt", "conversation_summaries.db", "conversation_summaries.db-wal", "installation_id"):
+                (home / name).write_text("x")
+            brains.Agy("m", "", "").close()
+            self.assertEqual([path.name for path in home.iterdir()], ["installation_id"])
+
+    def test_the_bar_comes_back_only_where_it_can_be_seen(self):
+        left, right = QRect(0, 0, 2560, 1440), QRect(2560, 419, 2560, 1440)
+        for place, screens, seen in ((QPoint(900, 1200), [left], True), (QPoint(3000, 700), [left, right], True), (QPoint(-300, 5), [left], True),
+                                     (QPoint(3000, 700), [left], False), (QPoint(9000, 9000), [left, right], False), (None, [left], False), ("x", [left], False)):
+            self.assertEqual(motum.reachable(place, screens), seen, place)
+
+    def test_up_brings_the_last_ten_messages_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = lambda: QSettings(str(pathlib.Path(folder, "bar.ini")), QSettings.IniFormat)
+            line = SimpleNamespace(now="half", text=lambda: line.now, setText=lambda text: setattr(line, "now", text))
+            bar = SimpleNamespace(words=line, settings=store(), sent=[], back=0, typed="")
+            messages = ["one, two; é"] + [f"message {n}" for n in range(11)] + ["message 5", "Stop."]
+            for i, text in enumerate(messages):
+                motum.Bar.remember(bar, text)
+                bar.settings.sync()
+                if i in (0, len(messages) - 1):  # a list of one is where an ini file goes wrong
+                    self.assertEqual(store().value("sent", [], type=list), bar.sent)
+            self.assertEqual(bar.sent, [f"message {n}" for n in (1, 2, 3, 4, 6, 7, 8, 9, 10, 5)])
+            shown = []
+            for step in (-1, 1, 1, -1, -1, *[1] * 12):
+                motum.Bar.recall(bar, step)
+                shown.append(line.now)
+            self.assertEqual(shown[:5], ["half", "message 5", "message 10", "message 5", "half"])
+            self.assertEqual(shown[-3:], ["message 1"] * 3)
+            del bar.settings
+
+    def test_open_looks_at_the_monitor_the_window_is_on(self):
+        # 30 is an app that starts: in front, but not to be seen yet
+        for fronts, screen in (([10, 10, 20], 2), ([10, 10, 10, 30, 30, 20], 2), ([20, 20], 2), ([20, 20, 10], 1)):
+            eyes, fronts = FakeEyes(), list(fronts)
+            hands = win.Hands(eyes, mock.Mock(), None)
+            with mock.patch.object(win, "title", {10: "Notepad", 20: "Order form", 30: "Order form"}.get), \
+                    mock.patch.object(win, "windows", lambda: [(10, "Notepad"), (20, "Order form")]), \
+                    mock.patch.object(win.user32, "GetForegroundWindow", lambda: fronts.pop(0) if len(fronts) > 1 else fronts[0]):
+                hands._do(["open", "order form" if screen == 2 else "notepad"], frame(), hands.run_id)
+            self.assertEqual(eyes.screen, screen)
+
+    def test_real_user_is_told_from_our_own_input(self):
+        heard = []
+        watch = win.Watch(heard.append)
+        watch.mouse(True, 500, 500, win.TAG)
+        watch.mouse(False, 500, 500, win.TAG)
+        watch.key(0x41, win.TAG)
+        watch.key(0xAF, 0)
+        watch.mouse(True, 503, 500, 0)
+        self.assertEqual(heard, [])
+        watch.mouse(True, 530, 500, 0)
+        watch.key(0x1B, 0)
+        watch.mouse(False, 530, 500, 0)
+        self.assertEqual(heard, ["you moved the mouse", "Esc", "you used the mouse"])
+
+    def test_a_task_never_opens_a_second_bar(self):
+        for listed, opened in ((b"MotumRage.exe   24156 Console", 0), (b"INFO: No tasks are running", 1)):
+            with mock.patch.object(task, "open", side_effect=FileNotFoundError, create=True), mock.patch.object(task.time, "sleep"), \
+                    mock.patch.object(task.subprocess, "run", return_value=mock.Mock(stdout=listed)), \
+                    mock.patch.object(task.subprocess, "Popen") as popen, self.assertRaises(SystemExit):
+                task.connect()
+            self.assertEqual(popen.call_count, opened)
+
+    def test_only_a_long_wait_lasts_while_the_screen_changes(self):
+        clock = SimpleNamespace(now=100.0)
+        hands = win.Hands(SimpleNamespace(changed_at=1e9), None, None)
+        hands._sleep = lambda seconds, run_id: not setattr(clock, "now", clock.now + 1)
+        with mock.patch.object(win.time, "monotonic", lambda: clock.now):
+            for ms, seconds in ((29999, 0), (30000, 30), (999999, 300)):
+                start = clock.now
+                hands._do(["wait", ms], frame(), hands.run_id)
+                self.assertEqual(clock.now - start, seconds, ms)
+
+    def test_open_takes_no_paths_or_commands(self):
+        apps = win.Apps.__new__(win.Apps)
+        for name in (r"C:\Windows\System32\cmd.exe", "file:///C:/x", "ms-settings:privacy", "no such app here"):
+            with self.assertRaises(ValueError):
+                apps.open(name)
+
+
+if __name__ == "__main__":
+    unittest.main()

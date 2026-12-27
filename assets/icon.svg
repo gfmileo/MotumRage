@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="fire" gradientUnits="userSpaceOnUse" x1="90" y1="10" x2="170" y2="246">
+      <stop offset="0" stop-color="#ffb52e"/>
+      <stop offset=".45" stop-color="#ff5a1f"/>
+      <stop offset="1" stop-color="#d9103f"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#fire)" stroke="#fff" stroke-width="10" stroke-linejoin="round">
+    <path d="M96 14 L246 146 L184 153 L215 224 L176 241 L146 171 L96 212 Z"/>
+    <rect x="10" y="52" width="70" height="30" rx="15"/>
+    <rect x="34" y="98" width="46" height="30" rx="15"/>
+    <rect x="18" y="144" width="62" height="30" rx="15"/>
+  </g>
+</svg>

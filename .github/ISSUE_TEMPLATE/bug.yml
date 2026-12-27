@@ -1,0 +1,25 @@
+name: Something went wrong
+description: It clicked the wrong thing, stopped, or did not start
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: The task you gave it, and what the bar said. Leave out anything private, also in screenshots.
+    validations: {required: true}
+  - type: input
+    attributes:
+      label: Model
+      placeholder: Claude Sonnet low
+    validations: {required: true}
+  - type: input
+    attributes:
+      label: MotumRage and Windows version
+      description: Right-click MotumRage.exe, then Properties, Details, Product version
+      placeholder: v1.0.0, Windows 11
+    validations: {required: true}
+  - type: input
+    attributes:
+      label: Monitors
+      description: How many, and their scaling, if it clicked beside something
+      placeholder: 2, one at 150%
