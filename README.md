@@ -1,6 +1,8 @@
 <img src="assets/icon.png" width="96" align="right" alt="">
 
-# MotumRage
+# MotumRege
+
+The name is Latin: *motum* is "movement" and *rege* is "control", so *motum rege* means "control movement".
 
 Type or say what you want done, and an AI model does it on your Windows computer, with the real mouse and keyboard, in any app.
 
@@ -11,7 +13,7 @@ Type or say what you want done, and an AI model does it on your Windows computer
 
 ## Set up
 
-You need Windows 10 (version 2004) or 11, 64-bit, and **one** of these three AI programs. MotumRage uses the one you are signed in to, with your own plan:
+You need Windows 10 (version 2004) or 11, 64-bit, and **one** of these three AI programs. MotumRege uses the one you are signed in to, with your own plan:
 
 [Claude](#with-claude) · [Codex](#with-codex) · [Antigravity](#with-antigravity)
 
@@ -67,11 +69,11 @@ Open PowerShell: press the Windows key, type `powershell`, press Enter. Then fol
    agy login --status
    ```
 
-### Step 2: open MotumRage
+### Step 2: open MotumRege
 
-1. Download `MotumRage.zip` from the [latest release](https://github.com/gfmileo/MotumRage/releases/latest).
+1. Download `MotumRege.zip` from the [latest release](https://github.com/gfmileo/MotumRege/releases/latest).
 2. Unzip it into a folder of your own, such as Documents. Not into Program Files: it writes its settings beside itself.
-3. Open `MotumRage.exe`. Windows may say that it does not know the app, because the program is not signed. Choose **More info**, then **Run anyway**, or [run it from the source](CONTRIBUTING.md).
+3. Open `MotumRege.exe`. Windows may say that it does not know the app, because the program is not signed. Choose **More info**, then **Run anyway**, or [run it from the source](CONTRIBUTING.md).
 
 ### Step 3: choose your model
 
@@ -91,28 +93,28 @@ Type `open Notepad and write hello` and press Enter. Then take your hands off th
 
 ### Step 5, if you like: use it from inside Claude Code, Codex or Antigravity
 
-When one of them is stuck on something only a person at the screen could do, it can hand that step to MotumRage and go on with the result.
+When one of them is stuck on something only a person at the screen could do, it can hand that step to MotumRege and go on with the result.
 
-1. Open `install-skill.bat` in the MotumRage folder. It installs the skill for all three. Do this again if you move the folder.
+1. Open `install-skill.bat` in the MotumRege folder. It installs the skill for all three. Do this again if you move the folder.
 2. Start a new session in your program.
 3. Type the line for yours:
 
    | In | Type |
    |---|---|
-   | Claude Code | `/motumrage open Notepad and write hello` |
-   | Codex | `$motumrage open Notepad and write hello` |
-   | Antigravity | `/motumrage open Notepad and write hello` |
+   | Claude Code | `/motumrege open Notepad and write hello` |
+   | Codex | `$motumrege open Notepad and write hello` |
+   | Antigravity | `/motumrege open Notepad and write hello` |
 
 4. If it asks whether it may run `task.exe`, allow it.
 
-In the middle of other work, `/motumrage this so that we can continue` is enough: it works out the step from your conversation.
+In the middle of other work, `/motumrege this so that we can continue` is enough: it works out the step from your conversation.
 
 ### If it does not work
 
 | The bar says | Do this |
 |---|---|
-| `… is not installed` | Pick the model of the program you installed (step 3). If you did, quit MotumRage and open it again: it only finds programs that were there when it started |
-| `not signed in` | Do the sign-in of step 1 again, then quit MotumRage and open it again |
+| `… is not installed` | Pick the model of the program you installed (step 3). If you did, quit MotumRege and open it again: it only finds programs that were there when it started |
+| `not signed in` | Do the sign-in of step 1 again, then quit MotumRege and open it again |
 | `Trying again in … s` | The rest of the line says why: often no internet, or your plan is used up for now. It goes on by itself |
 
 ## Using it
@@ -131,9 +133,9 @@ In the middle of other work, `/motumrage this so that we can continue` is enough
 
 - While it works on a task, pictures of the monitor it is looking at, your task and the titles of your open windows go to the company behind the model you chose, through its command line. Close what it should not see. The model does not see the bar in its pictures.
 - Speech becomes text on your computer. The first time you use the microphone, it downloads the speech model (about 150 MB) from Hugging Face.
-- `MotumRage.ini`, beside the program, holds the place of the bar, the model you chose and your last 10 messages as plain text. Delete it while the app is closed to forget them.
+- `MotumRege.ini`, beside the program, holds the place of the bar, the model you chose and your last 10 messages as plain text. Delete it while the app is closed to forget them.
 - `agy` saves every screenshot and task text it gets on your computer. The app deletes them when it closes, when you change the model, and at the next start with AGY after a crash.
-- MotumRage itself collects nothing.
+- MotumRege itself collects nothing.
 
 ## Models
 
@@ -174,4 +176,4 @@ Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING
 
 [MIT](LICENSE). The download also contains other people's packages under their own licenses, listed in its `licenses` folder. Qt and PySide6 are used under the [LGPL 3](licenses/LGPL-3.0.txt): their source is at [code.qt.io](https://code.qt.io/), and you may replace their files in the `_internal` folder with your own build.
 
-MotumRage is not made or endorsed by Anthropic, Google or OpenAI.
+MotumRege is not made or endorsed by Anthropic, Google or OpenAI.

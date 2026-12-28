@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-HERE = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent  # packaged: beside MotumRage.exe
+HERE = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent  # packaged: beside MotumRege.exe
 WORK = HERE / "work"  # an empty folder for the CLIs, so they pick up no project files
 NO_WINDOW = 0x08000000
 SILENCE_S = 60
@@ -249,7 +249,7 @@ class Agy(Brain):
                 "--gemini-dir", str(HERE / "agy_home"), "--agent", "motum",
             ])
             self._call("initialize", {
-                "protocolVersion": 1, "clientInfo": {"name": "motumrage", "version": "1"},
+                "protocolVersion": 1, "clientInfo": {"name": "motumrege", "version": "1"},
                 "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False},
             })
         elif self.sid:
@@ -312,7 +312,7 @@ class Codex(Brain):
         self.cancelled.clear()
         if self.proc is None or self.proc.poll() is not None:
             self._spawn(self._argv())
-            self._call("initialize", {"clientInfo": {"name": "motumrage", "title": "MotumRage", "version": "1"}})
+            self._call("initialize", {"clientInfo": {"name": "motumrege", "title": "MotumRege", "version": "1"}})
             self._send({"method": "initialized"})
             if not self._call("account/read", {}).get("account"):
                 raise BrainError("Codex is not signed in. Run: codex login")

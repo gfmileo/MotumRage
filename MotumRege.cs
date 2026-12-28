@@ -1,13 +1,13 @@
-// Runs motum.py inside this program instead of in Python's, so that docks, pins and the Task Manager show MotumRage.
-// MotumRage.bat builds it into .venv\Scripts, where Python finds the packages by the program's place.
+// Runs motum.py inside this program instead of in Python's, so that docks, pins and the Task Manager show MotumRege.
+// MotumRege.bat builds it into .venv\Scripts, where Python finds the packages by the program's place.
 using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("MotumRage")]
-[assembly: AssemblyProduct("MotumRage")]
+[assembly: AssemblyTitle("MotumRege")]
+[assembly: AssemblyProduct("MotumRege")]
 
 static class Program {
     [DllImport("kernel32", CharSet = CharSet.Unicode)]

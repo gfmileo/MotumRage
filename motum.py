@@ -1,4 +1,4 @@
-"""MotumRage: type or say what you want done, and a model does it on this computer."""
+"""MotumRege: type or say what you want done, and a model does it on this computer."""
 
 import ctypes
 import queue
@@ -15,8 +15,8 @@ import win
 from agent import STOP, Agent, kinds
 from voice import Voice
 
-ICON = str(Path(__file__).with_name("MotumRage.ico"))
-PLACE = str(brains.HERE / "MotumRage.ini")  # where the owner put the bar, the model they chose, and the last messages
+ICON = str(Path(__file__).with_name("MotumRege.ico"))
+PLACE = str(brains.HERE / "MotumRege.ini")  # where the owner put the bar, the model they chose, and the last messages
 EDGE, WIDTH, HEIGHT, NOTE = 14, 500, 52, 104  # the bar: room for its shadow, its size, and the most a message below it takes
 STYLE = """
 * { font-family: "Segoe UI Variable Text", "Segoe UI"; }
@@ -145,7 +145,7 @@ class Bar(QWidget):
         if not win.user32.SetWindowDisplayAffinity(win.w.HWND(self.hwnd), 0x11):
             raise OSError("Windows does not let this window be hidden from the model")
 
-        self.setWindowTitle("MotumRage")
+        self.setWindowTitle("MotumRege")
         self.setWindowIcon(QIcon(ICON))
         self.pill = QRectF(EDGE, EDGE, WIDTH, HEIGHT)
         self.news: queue.Queue = queue.Queue()
@@ -197,7 +197,7 @@ class Bar(QWidget):
         self.caller = None  # task.py, while its task runs
         self.door = QLocalServer(self, socketOptions=QLocalServer.UserAccessOption)  # for programs of this Windows user only
         self.door.newConnection.connect(self.visit)
-        self.door.listen("MotumRage")
+        self.door.listen("MotumRege")
         self.clock = QTimer(self, interval=33)
         self.clock.timeout.connect(self.tick)
         self.clock.start()
@@ -357,7 +357,7 @@ class Bar(QWidget):
             return
         task = bytes(caller.readLine()).decode(errors="replace").strip()
         if self.caller or self.state != "idle":
-            caller.write(b"busy: MotumRage has another task. Finish or stop that one in the bar first.\n")
+            caller.write(b"busy: MotumRege has another task. Finish or stop that one in the bar first.\n")
             caller.disconnectFromServer()
             return
         self.caller = caller

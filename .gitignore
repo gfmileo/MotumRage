@@ -3,6 +3,6 @@ __pycache__/
 build/
 dist/
 # what the app writes while it runs: your last messages, the model's work folder and its login
-MotumRage.ini
+MotumRege.ini
 agy_home/
 work/

@@ -419,7 +419,7 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(heard, ["you moved the mouse", "Esc", "you used the mouse"])
 
     def test_a_task_never_opens_a_second_bar(self):
-        for listed, opened in ((b"MotumRage.exe   24156 Console", 0), (b"INFO: No tasks are running", 1)):
+        for listed, opened in ((b"MotumRege.exe   24156 Console", 0), (b"INFO: No tasks are running", 1)):
             with mock.patch.object(task, "open", side_effect=FileNotFoundError, create=True), mock.patch.object(task.time, "sleep"), \
                     mock.patch.object(task.subprocess, "run", return_value=mock.Mock(stdout=listed)), \
                     mock.patch.object(task.subprocess, "Popen") as popen, self.assertRaises(SystemExit):

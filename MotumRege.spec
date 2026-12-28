@@ -1,4 +1,4 @@
-# Builds dist\MotumRage.zip, what people download:  .venv\Scripts\pyinstaller --noconfirm MotumRage.spec
+# Builds dist\MotumRege.zip, what people download:  .venv\Scripts\pyinstaller --noconfirm MotumRege.spec
 import importlib.metadata
 import os
 import shutil
@@ -10,20 +10,20 @@ from PyInstaller.utils.win32.versioninfo import FixedFileInfo, StringFileInfo, S
 
 # What the Task Manager and the file's properties show. GitHub gives the tag as the version
 version = os.environ.get("GITHUB_REF_NAME", "own build")
-shown = {"FileDescription": "MotumRage", "ProductName": "MotumRage", "FileVersion": version, "ProductVersion": version}
+shown = {"FileDescription": "MotumRege", "ProductName": "MotumRege", "FileVersion": version, "ProductVersion": version}
 about_exe = VSVersionInfo(ffi=FixedFileInfo(), kids=[
     StringFileInfo([StringTable("040904B0", [StringStruct(*pair) for pair in shown.items()])]), VarFileInfo([VarStruct("Translation", [1033, 1200])])])
 
 parts = []
-for script, name, console in (("motum.py", "MotumRage", False), ("task.py", "task", True)):
-    found = Analysis([script], datas=[("MotumRage.ico", "."), *collect_data_files("faster_whisper")] if script == "motum.py" else [],
+for script, name, console in (("motum.py", "MotumRege", False), ("task.py", "task", True)):
+    found = Analysis([script], datas=[("MotumRege.ico", "."), *collect_data_files("faster_whisper")] if script == "motum.py" else [],
                      excludes=["av"])  # GPL codecs, see voice.py
     found.binaries = [b for b in found.binaries if "videoio_ffmpeg" not in b[0]]  # OpenCV's video files, not used
-    parts += [EXE(PYZ(found.pure), found.scripts, exclude_binaries=True, name=name, console=console, icon="MotumRage.ico", version=about_exe, upx=False),
+    parts += [EXE(PYZ(found.pure), found.scripts, exclude_binaries=True, name=name, console=console, icon="MotumRege.ico", version=about_exe, upx=False),
               found.binaries, found.datas]
-COLLECT(*parts, name="MotumRage", upx=False)
+COLLECT(*parts, name="MotumRege", upx=False)
 
-out = Path(DISTPATH, "MotumRage")
+out = Path(DISTPATH, "MotumRege")
 for name in ("README.md", "LICENSE", "install-skill.bat"):
     shutil.copy(name, out)
 shutil.copytree("skill", out / "skill")
@@ -43,4 +43,4 @@ for package in importlib.metadata.distributions():
             to.mkdir(exist_ok=True)
             shutil.copy(file.locate(), to)
 (out / "licenses" / "packages.txt").write_text("\n".join(sorted(listed, key=str.lower)) + "\n", encoding="utf-8")
-shutil.make_archive(str(out), "zip", DISTPATH, "MotumRage")
+shutil.make_archive(str(out), "zip", DISTPATH, "MotumRege")

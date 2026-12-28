@@ -14,8 +14,8 @@ body:
     validations: {required: true}
   - type: input
     attributes:
-      label: MotumRage and Windows version
-      description: Right-click MotumRage.exe, then Properties, Details, Product version
+      label: MotumRege and Windows version
+      description: Right-click MotumRege.exe, then Properties, Details, Product version
       placeholder: v1.0.0, Windows 11
     validations: {required: true}
   - type: input

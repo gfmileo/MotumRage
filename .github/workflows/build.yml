@@ -22,21 +22,21 @@ jobs:
       - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt pyinstaller==6.22.3
-      - run: pyinstaller --noconfirm MotumRage.spec
+      - run: pyinstaller --noconfirm MotumRege.spec
       - name: The packaged app opens
         run: |
-          $said = dist\MotumRage\task.exe 2>&1 | Out-String
+          $said = dist\MotumRege\task.exe 2>&1 | Out-String
           if ($said -notmatch 'Say what to do') { throw "task.exe said: $said" }
-          Start-Process dist\MotumRage\MotumRage.exe
+          Start-Process dist\MotumRege\MotumRege.exe
           foreach ($i in 1..60) {
-            if ([IO.Directory]::GetFiles('\\.\pipe\') -contains '\\.\pipe\MotumRage') { 'The bar is open.'; exit 0 }
+            if ([IO.Directory]::GetFiles('\\.\pipe\') -contains '\\.\pipe\MotumRege') { 'The bar is open.'; exit 0 }
             Start-Sleep 1
           }
           throw 'The bar did not open.'
       - uses: actions/upload-artifact@v7
         with:
-          name: MotumRage
-          path: dist/MotumRage.zip
+          name: MotumRege
+          path: dist/MotumRege.zip
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [test, package]
@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: MotumRage
-      - run: gh release create "$GITHUB_REF_NAME" MotumRage.zip --repo "$GITHUB_REPOSITORY" --title "MotumRage $GITHUB_REF_NAME" --generate-notes
+          name: MotumRege
+      - run: gh release create "$GITHUB_REF_NAME" MotumRege.zip --repo "$GITHUB_REPOSITORY" --title "MotumRege $GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

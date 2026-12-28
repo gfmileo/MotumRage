@@ -1,16 +1,16 @@
 ---
-name: motumrage
-description: Use only when the user says /motumrage, $motumrage or MotumRage, as in "/motumrage this so that we can continue". It gets a step done on this computer's real screen, with the real mouse and keyboard, in any app.
+name: motumrege
+description: Use only when the user says /motumrege, $motumrege or MotumRege, as in "/motumrege this so that we can continue". It gets a step done on this computer's real screen, with the real mouse and keyboard, in any app.
 ---
 
-# MotumRage
+# MotumRege
 
-MotumRage is a bar on this Windows PC. It looks at the screen and works the mouse and keyboard until a task is done. You hand it one task, wait, and go on with the result.
+MotumRege is a bar on this Windows PC. It looks at the screen and works the mouse and keyboard until a task is done. You hand it one task, wait, and go on with the result.
 
 1. **Work out the task.** "This" is the step on the screen that the conversation is waiting for. If more than one step fits, take the one the conversation is at now. Ask one short question only if nothing fits.
-2. **Write it so that it stands alone.** MotumRage sees the screen but not this conversation. Name the app, window or web address, the exact values to enter, and how the screen looks when it is finished. If you need something back, say so: "say the error message it shows".
+2. **Write it so that it stands alone.** MotumRege sees the screen but not this conversation. Name the app, window or web address, the exact values to enter, and how the screen looks when it is finished. If you need something back, say so: "say the error message it shows".
    - One line, without any ' or " in it.
-   - Only what the user asked for. MotumRage sends and submits by itself when the task calls for it, so if the user wants something only written or prepared, say so: "do not send it".
+   - Only what the user asked for. MotumRege sends and submits by itself when the task calls for it, so if the user wants something only written or prepared, say so: "do not send it".
    - No passwords, keys, codes or card numbers. The user enters those.
 3. **Run it** outside any sandbox, in the foreground, with the longest timeout you can set. It uses the bar that is open, and opens one only if there is none. In PowerShell:
 

@@ -1,6 +1,6 @@
 """Hands a task to the open bar, opens one only if none is, and prints how it goes:  .venv\\Scripts\\python task.py "what to do"
 
-Ends with 0 when the task is done. Stopping this program stops the task. The skill in skill\\motumrage runs it."""
+Ends with 0 when the task is done. Stopping this program stops the task. The skill in skill\\motumrege runs it."""
 
 import contextlib
 import signal
@@ -9,8 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-PIPE = r"\\.\pipe\MotumRage"
-BAR = Path(sys.executable).with_name("MotumRage.exe")  # beside task.exe, or beside python.exe in .venv
+PIPE = r"\\.\pipe\MotumRege"
+BAR = Path(sys.executable).with_name("MotumRege.exe")  # beside task.exe, or beside python.exe in .venv
 MEANS = {"say": "It says", "asking": "It waits for the owner's answer in the bar", "paused": "Paused", "idle": "Done"}
 
 
@@ -26,7 +26,7 @@ def connect():
         with contextlib.suppress(FileNotFoundError):
             return open(PIPE, "r+b", buffering=0)
     sys.exit("The open bar is from before an update. The owner has to quit it and open it again." if is_open
-             else "The bar did not open. Start MotumRage yourself and see what it says.")
+             else "The bar did not open. Start MotumRege yourself and see what it says.")
 
 
 def main() -> None:

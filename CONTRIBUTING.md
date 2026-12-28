@@ -5,9 +5,9 @@ Thank you for helping. Small pull requests are the easiest to review: one fix or
 ## Run it from the source
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
-2. Clone the repository and open `MotumRage.bat`. The first time, it installs the packages into `.venv` and builds a small `MotumRage.exe` there, which runs `motum.py` under the app's own name and icon.
+2. Clone the repository and open `MotumRege.bat`. The first time, it installs the packages into `.venv` and builds a small `MotumRege.exe` there, which runs `motum.py` under the app's own name and icon.
 
-Close the bar and open `MotumRage.bat` again to see a change. To see errors in the terminal, run `.venv\Scripts\python motum.py` instead.
+Close the bar and open `MotumRege.bat` again to see a change. To see errors in the terminal, run `.venv\Scripts\python motum.py` instead.
 
 From the source, `task.exe` is `.venv\Scripts\python task.py "what to do"`.
 
@@ -41,15 +41,15 @@ Keep these as they are, or explain why not:
 
 ## Before you post
 
-Screenshots, `MotumRage.ini` and logs can show private things. Look through them first. Report a security problem [privately](https://github.com/gfmileo/MotumRage/security/advisories/new), not in an issue.
+Screenshots, `MotumRege.ini` and logs can show private things. Look through them first. Report a security problem [privately](https://github.com/gfmileo/MotumRege/security/advisories/new), not in an issue.
 
 ## Package and release
 
 ```
 uv pip install pyinstaller==6.22.3
-.venv\Scripts\pyinstaller --noconfirm MotumRage.spec
+.venv\Scripts\pyinstaller --noconfirm MotumRege.spec
 ```
 
-This writes `dist\MotumRage.zip`. To release, a maintainer pushes a tag such as `v1.0.1`: GitHub tests, packages and publishes it.
+This writes `dist\MotumRege.zip`. To release, a maintainer pushes a tag such as `v1.0.1`: GitHub tests, packages and publishes it.
 
 By contributing you agree that your work is under the [MIT license](LICENSE).
