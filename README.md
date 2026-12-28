@@ -126,7 +126,8 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 | The bar says | Do this |
 |---|---|
 | `… is not installed` | Pick the model of the program you installed (step 3). If you did, quit MotumRege and open it again: it only finds programs that were there when it started |
-| `… is not signed in` | Open PowerShell, run the command that the bar shows, and finish in your browser. Then press the arrow in the bar |
+| `… is not signed in` | Open PowerShell, run the command that the bar shows, and finish in your browser. Then press Continue, or give it the task |
+| `… refuses this model` | Your account may not use it, or not on your plan. Pick another model (step 3) |
 | `Trying again in … s` | The rest of the line says why: often no internet, or your plan is used up for now. It goes on by itself |
 
 ## Using it

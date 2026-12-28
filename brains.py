@@ -47,7 +47,7 @@ class BrainError(RuntimeError):
 
 
 class NotReady(BrainError):
-    """Not installed or not signed in: the owner has to do something first."""
+    """Not installed, not signed in, or no right to use the model: the owner has to do something first."""
 
 
 class Unsafe(BrainError):
@@ -66,7 +66,7 @@ PLACES = {
 
 
 class Brain:
-    command = ""  # a key of PROGRAMS
+    command: str  # a key of PROGRAMS
     grid = 0  # how the model counts: see PLACES
     secret_env = ()  # prefixes of variables the CLI must not see, such as those that switch it from the login to a paid API key
 
@@ -184,10 +184,11 @@ def missing(command: str) -> NotReady:
 
 def explain(error, command: str) -> BrainError:
     text = str(error.get("message") or error) if isinstance(error, dict) else str(error)
-    low = text.lower()
+    low, (name, login) = text.lower(), PROGRAMS[command]
+    if any(w in low for w in ("not supported when using codex", "issue with the selected model", "unknown model")):  # as each of them says it
+        return NotReady(f"{name} refuses this model. Click the picture on the left and pick another one.\n(It said: {text[:200]})")
     if any(w in low for w in ("log in", "login", "sign in", "authenticat", "unauthorized")):
-        name, login = PROGRAMS[command]
-        return NotReady(f"{name} is not signed in (it said: {text[:200]}). Open PowerShell and run: {login}")
+        return NotReady(f"{name} is not signed in. Open PowerShell and run: {login}\n(It said: {text[:200]})")
     return BrainError(text[:300])
 
 

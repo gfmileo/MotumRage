@@ -1,6 +1,7 @@
 """Run: .venv\\Scripts\\python test_motum.py      Moves no mouse and calls no model."""
 
 import pathlib
+import queue
 import tempfile
 import threading
 import time
@@ -365,7 +366,12 @@ class PartsTest(unittest.TestCase):
                     brains.make(label, "").reset()
                 told = brains.explain("Not logged in · Please run /login", brains.make(label, "").command)
                 self.assertIsInstance(told, brains.NotReady)
-                self.assertTrue(str(told).endswith(f"run: {login}"))
+                self.assertTrue(str(told).startswith(f"{name} is not signed in. Open PowerShell and run: {login}\n"))  # a long error can't hide it
+        for said in ("The 'm' model is not supported when using Codex with a ChatGPT account.", "Unknown model ID: m",
+                     "There's an issue with the selected model (m). It may not exist or you may not have access to it."):
+            told = brains.explain(said, "codex")
+            self.assertIsInstance(told, brains.NotReady)
+            self.assertIn("pick another one", str(told))
         self.assertNotIsInstance(brains.explain({"message": "offline"}, "claude"), brains.NotReady)
 
     def test_agy_leaves_no_screenshots_or_tasks(self):
@@ -395,6 +401,21 @@ class PartsTest(unittest.TestCase):
                 settings.sync()
                 self.assertEqual(motum.chosen(store()), label)
             del settings
+
+    def test_picking_a_model_takes_the_message_about_the_old_one_away(self):
+        for state, shown in (("idle", [""]), ("paused", ["you changed the model"]), ("asking", []), ("running", [])):
+            bar = mock.Mock(state=state)
+            motum.Bar.pick(bar, "Astra 6.3 low")
+            bar.agent.use.assert_called_once_with("Astra 6.3 low")
+            self.assertEqual(bar.show_state.call_args_list, [mock.call(state, text) for text in shown], state)
+
+    def test_an_error_takes_no_buttons_and_no_question_away(self):
+        for state, shown in (("idle", [()]), ("paused", [("Continue", "Stop")]), ("asking", [])):
+            bar = mock.Mock(state=state, voice=None, caller=None, news=queue.Queue())
+            bar.news.put(("error", "offline"))
+            with mock.patch.object(win.user32, "GetForegroundWindow", lambda: 0):
+                motum.Bar.tick(bar)
+            self.assertEqual(bar.tell_owner.call_args_list, [mock.call("offline", buttons) for buttons in shown], state)
 
     def test_up_brings_the_last_ten_messages_back(self):
         with tempfile.TemporaryDirectory() as folder:

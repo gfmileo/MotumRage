@@ -306,6 +306,13 @@ class Bar(QWidget):
             self.task = text
         self.agent.tell(text, by_owner)
 
+    def pick(self, label: str) -> None:
+        self.agent.use(label)
+        self.settings.setValue("model", label)
+        self.about("")
+        if self.state in ("idle", "paused"):  # what the bar says may be about the old model
+            self.show_state(self.state, "you changed the model" if self.state == "paused" else "")
+
     def open_menu(self) -> None:
         menu = QMenu(self)
         group = QActionGroup(menu)
@@ -313,7 +320,7 @@ class Bar(QWidget):
             action = group.addAction(menu.addAction(" ".join(label.split())))
             action.setCheckable(True)
             action.setChecked(label == self.agent.label)
-            action.triggered.connect(lambda _=False, name=label: (self.agent.use(name), self.settings.setValue("model", name), self.about("")))
+            action.triggered.connect(lambda _=False, name=label: self.pick(name))
         menu.addSeparator()
         menu.addAction("How to set up", lambda: QDesktopServices.openUrl(QUrl("https://github.com/gfmileo/MotumRege#set-up")))
         menu.addAction("Quit", self.close)
@@ -407,8 +414,10 @@ class Bar(QWidget):
                 self.report(kind, text)
             if kind in ("idle", "running", "paused", "asking"):
                 self.show_state(kind, text)
-            elif kind in ("say", "error"):
+            elif kind == "say":
                 self.tell_owner(text)
+            elif kind == "error" and self.state != "asking":  # a question stays until it is answered
+                self.tell_owner(text, ("Continue", "Stop") if self.state == "paused" else ())
             elif kind == "look":
                 self.about(text)
             elif kind == "heard" and (text or self.was_running):  # nothing understood: go on as before

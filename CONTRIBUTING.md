@@ -27,7 +27,7 @@ A new rule or a fixed bug should come with a test in `test_motum.py`. What only 
 
 | To | Edit |
 |---|---|
-| Add or change a model | `MODELS` in `brains.py`. A new command line needs a class like `Claude` there |
+| Add or change a model | `MODELS` in `brains.py`. A new command line needs a class like `Claude` there, and its name and sign-in command in `PROGRAMS` |
 | Change what the model is told | `SYSTEM` in `agent.py` |
 | Change what needs the owner's Yes | `RISKY` and `risk` in `agent.py` |
 | Add an action | `check` and `Hands._do` in `win.py`, and its line in `SYSTEM` |
