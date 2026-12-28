@@ -13,9 +13,21 @@ Type or say what you want done, and an AI model does it on your Windows computer
 
 ## Set up
 
-You need Windows 10 (version 2004) or 11, 64-bit, and **one** of these three AI programs. MotumRege uses the one you are signed in to, with your own plan:
+MotumRege has no AI of its own. It uses **one** of these three programs on your computer, with your own account:
 
 [Claude](#with-claude) · [Codex](#with-codex) · [Antigravity](#with-antigravity)
+
+So **install one and sign in first**, then open MotumRege. The chat website or the desktop app alone is not enough. You also need Windows 10 (version 2004) or 11, 64-bit.
+
+### Does a free account work?
+
+| Program | Free account |
+|---|---|
+| Antigravity | **Yes.** A free personal Google account includes the command line and the model MotumRege uses, with a weekly limit ([plans](https://antigravity.google/docs/plans)) |
+| Codex | **Not certain.** Free ChatGPT accounts include Codex ([help page](https://help.openai.com/en/articles/11369540)), but we found nothing that says they get Astra 6.3, the model MotumRege uses. It may be refused |
+| Claude | **No.** The free plan does not include Claude Code. You need a paid plan, or a Console account that is billed by use ([requirements](https://code.claude.com/docs/en/setup)) |
+
+This is what the companies' pages said on 28 December 2026. Every look at the screen counts towards your limit, about one a second while it works, so a long task can use up a free one.
 
 ### Step 1: install one of them and sign in
 
@@ -85,7 +97,7 @@ Click the picture on the left of the bar and pick one. It remembers your choice.
 | Codex | **Astra 6.3 low** |
 | Antigravity | **AGY Helium low** |
 
-Until you pick, the bar says that `claude` is not installed if you use one of the others.
+Until you pick, the bar says that Claude Code is not installed if you use one of the others.
 
 ### Step 4: try it
 
@@ -114,7 +126,7 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 | The bar says | Do this |
 |---|---|
 | `… is not installed` | Pick the model of the program you installed (step 3). If you did, quit MotumRege and open it again: it only finds programs that were there when it started |
-| `not signed in` | Do the sign-in of step 1 again, then quit MotumRege and open it again |
+| `… is not signed in` | Open PowerShell, run the command that the bar shows, and finish in your browser. Then press the arrow in the bar |
 | `Trying again in … s` | The rest of the line says why: often no internet, or your plan is used up for now. It goes on by itself |
 
 ## Using it

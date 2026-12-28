@@ -34,12 +34,24 @@ MODELS = {
 }
 
 
+# command -> its name, and how to sign in
+PROGRAMS = {
+    "claude": ("Claude Code", "claude auth login"),
+    "agy": ("The Antigravity command line", "agy login"),
+    "codex": ("Codex", "codex login"),
+}
+
+
 class BrainError(RuntimeError):
     pass
 
 
+class NotReady(BrainError):
+    """Not installed or not signed in: the owner has to do something first."""
+
+
 class Unsafe(BrainError):
-    """The model could act behind the app's back. Every other error is tried again."""
+    """The model could act behind the app's back. Every other error but NotReady is tried again."""
 
 
 def make(label: str, system: str) -> "Brain":
@@ -54,6 +66,7 @@ PLACES = {
 
 
 class Brain:
+    command = ""  # a key of PROGRAMS
     grid = 0  # how the model counts: see PLACES
     secret_env = ()  # prefixes of variables the CLI must not see, such as those that switch it from the login to a paid API key
 
@@ -133,7 +146,7 @@ class Brain:
                 self._refuse(msg)
             elif msg.get("id") == rid:
                 if "error" in msg:
-                    raise BrainError(explain(msg["error"]))
+                    raise explain(msg["error"], self.command)
                 return msg.get("result") or {}
         raise BrainError("cancelled")
 
@@ -164,12 +177,18 @@ class Brain:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, creationflags=NO_WINDOW)
 
 
-def explain(error) -> str:
+def missing(command: str) -> NotReady:
+    return NotReady(f"{PROGRAMS[command][0]} is not installed. Click the picture on the left and choose “How to set up”, or the model of a "
+                    "program you have. If you just installed it, quit MotumRege and open it again.")
+
+
+def explain(error, command: str) -> BrainError:
     text = str(error.get("message") or error) if isinstance(error, dict) else str(error)
     low = text.lower()
     if any(w in low for w in ("log in", "login", "sign in", "authenticat", "unauthorized")):
-        return f"not signed in: {text[:200]}"
-    return text[:300]
+        name, login = PROGRAMS[command]
+        return NotReady(f"{name} is not signed in (it said: {text[:200]}). Open PowerShell and run: {login}")
+    return BrainError(text[:300])
 
 
 def npm_exe(name: str, pattern: str) -> str:
@@ -179,10 +198,11 @@ def npm_exe(name: str, pattern: str) -> str:
     if wrapper := shutil.which(name):
         if exe := next((Path(wrapper).parent / "node_modules").glob(pattern), None):
             return str(exe)
-    raise BrainError(f"{name} is not installed")
+    raise missing(name)
 
 
 class Claude(Brain):
+    command = "claude"
     # Only the mark of a surrounding Claude Code. Its terms do not allow an app to block a way of signing in, so API keys stay.
     secret_env = ("CLAUDECODE",)
 
@@ -208,11 +228,12 @@ class Claude(Brain):
                     on_text(delta["text"])
             elif msg.get("type") == "result":
                 if msg.get("is_error"):
-                    raise BrainError(explain(msg.get("result") or msg.get("subtype")))
+                    raise explain(msg.get("result") or msg.get("subtype"), self.command)
                 return
 
 
 class Agy(Brain):
+    command = "agy"
     grid = 1000  # Gemini's own way. Asked for pixels, it still answered like this in 3 of 10 tries, and clicked the wrong things
     secret_env = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
     sid = None
@@ -243,7 +264,7 @@ class Agy(Brain):
                 f"excludeDefaultComponents: true\ntools: []\n---\n\n{self.system}\n", encoding="utf-8")
             exe = shutil.which("agy")
             if not exe:
-                raise BrainError("agy is not installed")
+                raise missing("agy")
             self._spawn([
                 exe, "acp", "--stdio", "--include-default-customizations=false", "--sandbox", "--disable-telemetry",
                 "--gemini-dir", str(HERE / "agy_home"), "--agent", "motum",
@@ -263,7 +284,7 @@ class Agy(Brain):
         while (msg := self._read()) is not None:
             if msg.get("id") == rid and "method" not in msg:
                 if "error" in msg:
-                    raise BrainError(explain(msg["error"]))
+                    raise explain(msg["error"], self.command)
                 return
             self._refuse(msg)
             params = msg.get("params") or {}
@@ -273,6 +294,7 @@ class Agy(Brain):
 
 
 class Codex(Brain):
+    command = "codex"
     secret_env = ("OPENAI_", "CODEX_API_KEY")
     # Everything that could act on the computer behind the app's back. The user's own Codex settings may allow it all.
     OFF = {
@@ -315,7 +337,7 @@ class Codex(Brain):
             self._call("initialize", {"clientInfo": {"name": "motumrege", "title": "MotumRege", "version": "1"}})
             self._send({"method": "initialized"})
             if not self._call("account/read", {}).get("account"):
-                raise BrainError("Codex is not signed in. Run: codex login")
+                raise NotReady("Codex is not signed in. Open PowerShell and run: codex login")
             servers = self._call("mcpServerStatus/list", {"detail": "toolsAndAuthOnly"})
             if servers.get("nextCursor") or any(s.get("tools") for s in servers["data"]):
                 self.close()
@@ -335,7 +357,7 @@ class Codex(Brain):
             if not method:
                 if msg.get("id") == rid:
                     if "error" in msg:
-                        raise BrainError(explain(msg["error"]))
+                        raise explain(msg["error"], self.command)
                     turn = msg["result"]["turn"]["id"]
                 continue
             self._refuse(msg)
@@ -350,7 +372,7 @@ class Codex(Brain):
                 on_text("\n")
             elif method == "turn/completed":
                 if params["turn"].get("status") == "failed":
-                    raise BrainError(explain(params["turn"].get("error") or "failed"))
+                    raise explain(params["turn"].get("error") or "failed", self.command)
                 return
         if turn:  # cancelled: stop spending the plan on it
             self._request("turn/interrupt", {"threadId": self.thread, "turnId": turn})

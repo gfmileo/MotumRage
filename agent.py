@@ -312,6 +312,8 @@ class Agent(threading.Thread):
             except brains.Unsafe:
                 raise
             except Exception as exc:
+                if isinstance(exc, brains.NotReady) and not self.looks_in_task:
+                    raise  # later in a task, a sign-in error may pass by itself
                 again = RETRY[min(failed, len(RETRY) - 1)]
                 failed += 1
                 with self.lock:

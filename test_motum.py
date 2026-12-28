@@ -302,6 +302,17 @@ class AgentTest(unittest.TestCase):
         self.agent.tell("go")
         self.until("paused", "Codex tried")
 
+    def test_a_program_that_is_not_ready_stops_only_a_task_that_has_not_begun(self):
+        def fail(): raise brains.NotReady("Codex is not signed in")
+        self.make([fail], ['["wait", 1]'], [fail], ['["done", "ok"]'])
+        with mock.patch.object(agent, "RETRY", (0,)):
+            self.agent.tell("go")
+            self.until("paused", "Codex is not signed in")
+            self.assertFalse(self.agent.touched)  # it does not go on by itself, so the message stays
+            self.agent.tell("")
+            self.until("idle", "ok")
+        self.assertEqual([text for kind, text in self.seen if kind == "say"], ["Trying again in 0 s: Codex is not signed in"])
+
 
 class PartsTest(unittest.TestCase):
     def test_reader(self):
@@ -344,6 +355,18 @@ class PartsTest(unittest.TestCase):
             hands._aim(seen, 500, 500)
         self.assertEqual(hands._aim(seen, 900, 900), (4864, 1715))
         self.assertEqual(brains.Agy("m", "", "a {places} b").system, f"a {brains.PLACES[1000]} b")
+
+    def test_a_new_user_is_told_what_to_do(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(brains, "WORK", pathlib.Path(folder)), \
+                mock.patch.object(brains.shutil, "which", return_value=None):
+            for label, (command, *_) in brains.MODELS.items():
+                name, login = brains.PROGRAMS[command]
+                with self.assertRaisesRegex(brains.NotReady, f"{name} is not installed.*How to set up"):
+                    brains.make(label, "").reset()
+                told = brains.explain("Not logged in · Please run /login", brains.make(label, "").command)
+                self.assertIsInstance(told, brains.NotReady)
+                self.assertTrue(str(told).endswith(f"run: {login}"))
+        self.assertNotIsInstance(brains.explain({"message": "offline"}, "claude"), brains.NotReady)
 
     def test_agy_leaves_no_screenshots_or_tasks(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(brains, "HERE", pathlib.Path(folder)):

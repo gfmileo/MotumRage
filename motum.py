@@ -5,8 +5,8 @@ import queue
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, Qt, QTimer
-from PySide6.QtGui import QActionGroup, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QActionGroup, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QAbstractButton, QApplication, QFrame, QGraphicsDropShadowEffect, QLineEdit, QMenu, QPushButton, QTextEdit, QWidget
 
@@ -315,6 +315,7 @@ class Bar(QWidget):
             action.setChecked(label == self.agent.label)
             action.triggered.connect(lambda _=False, name=label: (self.agent.use(name), self.settings.setValue("model", name), self.about("")))
         menu.addSeparator()
+        menu.addAction("How to set up", lambda: QDesktopServices.openUrl(QUrl("https://github.com/gfmileo/MotumRege#set-up")))
         menu.addAction("Quit", self.close)
         menu.exec(self.logo.mapToGlobal(self.logo.rect().bottomLeft()))
 
