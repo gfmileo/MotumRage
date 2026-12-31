@@ -1,5 +1,6 @@
 """Run: .venv\\Scripts\\python test_motum.py      Moves no mouse and calls no model."""
 
+import logging
 import pathlib
 import queue
 import tempfile
@@ -20,6 +21,7 @@ import task
 import win
 from agent import Agent, Reader, kinds, risk
 
+logging.disable()  # the errors these tests cause on purpose would fill the output
 
 def frame(shade=200):
     return win.Frame(np.full((720, 1280, 3), shade, np.uint8), 0.0, 1, (2560, 419, 2560, 1440))
@@ -447,6 +449,23 @@ class PartsTest(unittest.TestCase):
                     mock.patch.object(win.user32, "GetForegroundWindow", lambda: fronts.pop(0) if len(fronts) > 1 else fronts[0]):
                 hands._do(["open", "order form" if screen == 2 else "notepad"], frame(), hands.run_id)
             self.assertEqual(eyes.screen, screen)
+
+    def test_eyes_stay_on_their_monitor_when_another_is_switched_off(self):
+        plugged = ["big", "small"]
+        factory = SimpleNamespace(outputs=[])
+        factory.__init__ = lambda: setattr(factory, "outputs", [[SimpleNamespace(devicename=name) for name in plugged]])
+        factory.__init__()
+        dxcam = SimpleNamespace(output_info=lambda: "\n".join(plugged), **{"__factory": factory})
+        with mock.patch.object(win, "dxcam", dxcam):
+            eyes = win.Eyes()
+            eyes.use(2)
+            for gone, screen, count in (("big", 1, 1), ("small", 1, 0)):  # then the one it looks at, which leaves none
+                plugged.remove(gone)
+                eyes.recount()
+                self.assertEqual((eyes.screen, eyes.count), (screen, count))
+            plugged[:] = ["big", "small"]
+            eyes.recount()
+            self.assertEqual((eyes.screen, eyes.count), (1, 2))
 
     def test_real_user_is_told_from_our_own_input(self):
         heard = []

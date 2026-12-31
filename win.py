@@ -1,6 +1,7 @@
 """Windows side: screen capture (eyes), input (hands) and the hook that notices the real user."""
 
 import collections
+import contextlib
 import ctypes
 import json
 import os
@@ -65,11 +66,23 @@ class Eyes(threading.Thread):
             self.screen = screen
             self.ring.clear()
 
+    def outputs(self) -> list:
+        return (getattr(dxcam, "__factory").outputs or [[]])[0]  # none while they are listed again, or with every monitor off
+
     def screen_of(self, hwnd) -> int:
         """The number of the monitor a window is on."""
         monitor = user32.MonitorFromWindow(w.HWND(hwnd), 2)
-        outputs = getattr(dxcam, "__factory").outputs[0]
-        return next((n for n, out in enumerate(outputs, 1) if out.hmonitor == monitor), self.screen)
+        return next((n for n, out in enumerate(self.outputs(), 1) if out.hmonitor == monitor), self.screen)
+
+    def recount(self) -> None:
+        """Lists the monitors again. dxcam does it once, but one that is switched off or unplugged renumbers the others."""
+        watched = [out.devicename for out in self.outputs()][self.screen - 1:self.screen]
+        getattr(dxcam, "__factory").__init__()
+        names = [out.devicename for out in self.outputs()]
+        self.count = len(dxcam.output_info().strip().splitlines())
+        if not watched or names[self.screen - 1:self.screen] != watched:  # its number now belongs to another monitor, or to none
+            self.screen = names.index(watched[0]) + 1 if watched and watched[0] in names else 1
+            self.ring.clear()
 
     def latest(self) -> Frame:
         for _ in range(100):
@@ -79,10 +92,13 @@ class Eyes(threading.Thread):
         raise RuntimeError(f"no picture of screen {self.screen}: {self.error or 'is it asleep or locked?'}")
 
     def run(self) -> None:
-        cams, thumb, of = {}, None, None
+        cams, thumb, of, plugged, failed = {}, None, None, user32.GetSystemMetrics(80), 0
         while True:
             start, n = time.monotonic(), self.screen
             try:
+                if plugged != (now := user32.GetSystemMetrics(80)):  # how many monitors Windows shows the desktop on
+                    plugged, failed = now, 0
+                    raise RuntimeError("a monitor was switched on or off")
                 if n not in cams:
                     cams[n] = dxcam.create(output_idx=n - 1, output_color="BGR")
                 raw = cams[n].grab(new_frame_only=False)  # an unchanged screen gives the last picture again
@@ -96,11 +112,16 @@ class Eyes(threading.Thread):
                     if of != n or new.shape != thumb.shape or cv2.absdiff(new, thumb).max() > 30:
                         thumb, of, self.changed_at = new, n, start
                     self.ring.append(Frame(img, start, n, (at.left, at.top, width, height)))
-                self.error = ""
-            except Exception as exc:  # resolution change, sleep, a full-screen game: start that camera again
+                self.error, failed = "", 0
+            except Exception as exc:  # resolution change, sleep, a full-screen game, a monitor on or off: start the cameras again
                 self.error = str(exc)
-                if cam := cams.pop(n, None):
-                    cam.release()
+                for cam in [cams.pop(number) for number in list(cams)]:
+                    with contextlib.suppress(Exception):  # an error here would end this thread and leave the app blind
+                        cam.release()
+                with contextlib.suppress(Exception):
+                    if failed % 20 == 0:  # at once, then every 10 s: listing makes a new graphics device each time
+                        self.recount()
+                failed += 1
                 time.sleep(0.5)
             time.sleep(max(0.001, 1 / FPS - (time.monotonic() - start)))
 

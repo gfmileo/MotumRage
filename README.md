@@ -147,6 +147,7 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 - While it works on a task, pictures of the monitor it is looking at, your task and the titles of your open windows go to the company behind the model you chose, through its command line. Close what it should not see. The model does not see the bar in its pictures.
 - Speech becomes text on your computer. The first time you use the microphone, it downloads the speech model (about 150 MB) from Hugging Face.
 - `MotumRege.ini`, beside the program, holds the place of the bar, the model you chose and your last 10 messages as plain text. Delete it while the app is closed to forget them.
+- `MotumRege.log`, beside the program, holds the app's errors with their time, and no screenshots. Read it when the app stopped or went quiet. You can delete it at any time.
 - `agy` saves every screenshot and task text it gets on your computer. The app deletes them when it closes, when you change the model, and at the next start with AGY after a crash.
 - MotumRege itself collects nothing.
 
@@ -180,6 +181,8 @@ To add or change a model, edit `MODELS` in `brains.py`. The first entry is the d
 | Voice | `voice.py` | Speech detection and speech to text on this computer. Off until you click the waves |
 
 A command line takes one picture per turn, not a video, so the model sees the screen about once a second.
+
+A monitor that is switched off or plugged in while the app runs is noticed: the monitors are counted again and the model keeps looking at the one it was on.
 
 ## Contributing
 

@@ -2,7 +2,8 @@
 __pycache__/
 build/
 dist/
-# what the app writes while it runs: your last messages, the model's work folder and its login
+# what the app writes while it runs: your last messages, its errors, the model's work folder and its login
 MotumRege.ini
+MotumRege.log
 agy_home/
 work/

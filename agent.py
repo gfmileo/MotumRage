@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import logging
 import queue
 import re
 import threading
@@ -215,6 +216,7 @@ class Agent(threading.Thread):
                     raise RuntimeError(watch.error)
                 self._work()
             except Exception as exc:
+                logging.exception("the task stopped")
                 self.hands.flush()
                 if self._go("running", "paused", f"Stopped: {exc}") and self.brain:
                     self.brain.cancel()
@@ -314,7 +316,8 @@ class Agent(threading.Thread):
             except Exception as exc:
                 if isinstance(exc, brains.NotReady) and not self.looks_in_task:
                     raise  # later in a task, a sign-in error may pass by itself
-                again = RETRY[min(failed, len(RETRY) - 1)]
+                logging.exception("a look failed")
+                again =RETRY[min(failed, len(RETRY) - 1)]
                 failed += 1
                 with self.lock:
                     if self.state != "running":

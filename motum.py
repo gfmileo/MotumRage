@@ -1,16 +1,22 @@
 """MotumRege: type or say what you want done, and a model does it on this computer."""
 
 import ctypes
+import logging
 import queue
 import sys
 from pathlib import Path
+
+import brains
+
+if sys.stderr is None:  # MotumRege.exe has no console, so an error that stops the app would leave no trace
+    # shortcut: the file only grows, a few lines for each error. Trim it at the start if it ever gets big.
+    sys.stderr = open(brains.HERE / "MotumRege.log", "a", buffering=1, encoding="utf-8")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QActionGroup, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QAbstractButton, QApplication, QFrame, QGraphicsDropShadowEffect, QLineEdit, QMenu, QPushButton, QTextEdit, QWidget
 
-import brains
 import win
 from agent import STOP, Agent, kinds
 from voice import Voice
@@ -433,6 +439,7 @@ class Bar(QWidget):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(format="%(asctime)s %(message)s")  # to sys.stderr, which is the log file when there is no console
     app = QApplication(sys.argv)
     bar = Bar()
     sys.exit(app.exec())
