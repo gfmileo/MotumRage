@@ -11,8 +11,10 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
+import cv2
 import numpy as np
-from PySide6.QtCore import QPoint, QRect, QSettings
+from PySide6.QtCore import QMimeData, QPoint, QRect, QSettings, QUrl
+from PySide6.QtGui import QImage
 
 import agent
 import brains
@@ -61,14 +63,15 @@ class FakeBrain:
     grid = 0
 
     def __init__(self, replies):
-        self.replies, self.cancelled, self.prompts = list(replies), threading.Event(), []
+        self.replies, self.cancelled, self.prompts, self.pictures = list(replies), threading.Event(), [], []
 
     def reset(self): self.cancelled.clear()
     def cancel(self): self.cancelled.set()
     def close(self): pass
 
-    def ask(self, text, jpeg, on_text):
+    def ask(self, text, jpeg, on_text, pictures=()):
         self.prompts.append(text)
+        self.pictures.append(len(pictures))
         for piece in self.replies.pop(0):
             piece() if callable(piece) else on_text(piece)
         return not self.cancelled.is_set()
@@ -299,6 +302,34 @@ class AgentTest(unittest.TestCase):
             self.agent.tell("")
             self.until("idle", "ok")
 
+    def test_the_model_gets_what_the_owner_attached(self):
+        def fail(): raise brains.BrainError("offline")
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(agent, "RETRY", (0,)):
+            photo, notes, book, second = (str(pathlib.Path(folder, name)) for name in ("phöto.png", "notes.txt", "book.pdf", "second.jpg"))
+            for path in (photo, second):
+                cv2.imencode(pathlib.Path(path).suffix, frame().img)[1].tofile(path)
+            pathlib.Path(notes).write_text("buy milk\n" + "x" * agent.BEGINNING, encoding="utf-8")
+            pathlib.Path(book).write_bytes(b"%PDF\xff\x00")
+            self.make([fail], ['["wait", 1]'], ['["ask", "Which one?"]'], ['["done", "ok"]'], ['["done", "next"]'])
+            self.agent.tell("post these", files=[photo, notes, book])
+            self.until("asking", "Which one?")
+            self.agent.tell("this one", files=[second])
+            self.until("idle", "ok")
+            self.agent.tell("something else")
+            self.until("idle", "next")
+        failed, first, later, answered, other = self.brain.prompts
+        self.assertEqual(self.brain.pictures, [1, 1, 0, 1, 0])  # a new conversation gets them again, the same one only what is new
+        for prompt in (failed, first):
+            self.assertIn(f"Attached by the owner: {photo} | {notes} | {book}\nPicture 1 is {photo}\nThe last picture is the screenshot.\n"
+                          f"{notes} begins:\nbuy milk\n", prompt)
+            self.assertIn("x\n--- the file goes on\n", prompt)
+            self.assertNotIn("%PDF", prompt)
+        self.assertIn(f"Attached by the owner: {photo} | {notes} | {book}\n", later)
+        self.assertNotIn("begins:", later + answered)
+        self.assertIn(f"Attached by the owner: {photo} | {notes} | {book} | {second}\nPicture 1 is {second}\nThe last picture", answered)
+        self.assertIn(f"the owner answered: this one\nThe owner attached: {second}\n", answered)
+        self.assertNotIn("Attached", other)
+
     def test_a_model_that_reaches_for_its_own_tools_is_stopped(self):
         def fail(): raise brains.Unsafe("Codex tried to use a tool")
         self.make([fail])
@@ -466,6 +497,33 @@ class PartsTest(unittest.TestCase):
             plugged[:] = ["big", "small"]
             eyes.recount()
             self.assertEqual((eyes.screen, eyes.count), (1, 2))
+
+    def test_only_pictures_and_texts_are_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            wide, film, broken, gone, text = (str(pathlib.Path(folder, name)) for name in ("wide é.PNG", "film.mp4", "broken.jpg", "gone.png", "t.txt"))
+            cv2.imencode(".png", np.zeros((100, 3000, 3), np.uint8))[1].tofile(wide)
+            for path in (film, broken):
+                pathlib.Path(path).write_bytes(b"\x00\x01 not a picture")
+            self.assertEqual((win.picture(wide).shape, win.picture(wide, 60).shape), ((43, 1280, 3), (2, 60, 3)))
+            self.assertEqual([win.picture(path) for path in (film, broken, gone, folder)], [None] * 4)
+            self.assertEqual([agent.beginning(path) for path in (wide, film, gone, folder)], [""] * 4)
+            for encoding, read in (("utf-8-sig", "héllo\nyou"), ("cp1252", "")):
+                pathlib.Path(text).write_text("héllo\nyou", encoding=encoding)
+                self.assertEqual(agent.beginning(text), read, encoding)
+
+    def test_pasted_files_and_pictures_are_attached_and_text_is_not(self):
+        files, words, shot, cells, link = (QMimeData() for _ in range(5))
+        files.setUrls([QUrl.fromLocalFile("C:/a b/é.pdf"), QUrl("https://example.com/x.png")])
+        words.setText("hello")
+        link.setUrls([QUrl("https://example.com/x.png")])
+        for data in (shot, cells):
+            data.setImageData(QImage(40, 20, QImage.Format_RGB32))
+        cells.setText("1\t2")
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(motum.tempfile, "gettempdir", lambda: folder):
+            bar, saved = SimpleNamespace(pasted=0, attach=mock.Mock()), str(pathlib.Path(folder, "MotumRege", "pasted-1.png"))
+            self.assertEqual([motum.Bar.take(bar, data) for data in (files, words, shot, cells, link)], [True, False, True, False, False])
+            self.assertEqual(bar.attach.call_args_list, [mock.call(paths) for paths in (["C:/a b/é.pdf"], [], [saved], [], [])])
+            self.assertEqual(win.picture(saved).shape, (20, 40, 3))  # a real file, which the model can see and upload
 
     def test_real_user_is_told_from_our_own_input(self):
         heard = []

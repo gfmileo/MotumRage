@@ -16,6 +16,7 @@ LOOKS_PER_CONVERSATION = 20  # then a fresh one with the story so far, so that o
 RETRY = (2, 10, 60, 300)  # seconds before it tries again after an error. The last one repeats, until the network or the plan is back
 REST = 2.0  # seconds without the owner's mouse and keyboard before it goes on by itself
 STOP = {"stop", "pause", "wait", "cancel", "stop it", "hold on"}
+BEGINNING = 8000  # characters of an attached text that the model reads: about 2000 tokens in every new conversation
 
 SYSTEM = """You control a real Windows computer for its owner. You get a screenshot and reply with actions.
 Reply only with JSON arrays, one per line, no other text and no code fences. Each one is carried out while you write the next.
@@ -35,6 +36,7 @@ Reply only with JSON arrays, one per line, no other text and no code fences. Eac
 
 - A screenshot costs a second, an action almost nothing. Write all steps whose targets you can already see, up to 10. End the reply after a step that opens or loads something: you then get a new screenshot. open and screen always end it.
 - To start an app or change windows use open, not the taskbar. Prefer keyboard shortcuts.
+- Files the owner attached come with their path. You get the pictures among them before the screenshot, and the beginning of the texts. To open or upload one, type its path where a file name is asked for.
 - Write done alone, and only when the screenshot already shows the finished result. At most 20 words, but if the owner asked for information, give all of it there.
 - Work on your own until the whole task is finished, even if that takes hours. While something or somebody else has to finish first, use long waits and look again. What the task leaves open, you decide: take the usual or most sensible choice, go on, and name the choice in done. Never ask which one, how, or whether to go on.
 - Send, post and submit without asking when the task calls for it. If it only asks to write, draft or prepare something, stop before that.
@@ -75,6 +77,16 @@ def risk(action: list, owner: str, task: str) -> str:
             if refused(found[1], task) or (kind != "send" and not said):
                 return kind
     return ""
+
+
+def beginning(path: str) -> str:
+    """The first characters of a text file. '' for any other file, and for one that can't be read."""
+    try:
+        with open(path, encoding="utf-8-sig") as file:
+            text = file.read(BEGINNING)
+    except (OSError, ValueError):  # ValueError: not UTF-8, so nothing the model could read as it is
+        return ""
+    return "" if "\0" in text else text
 
 
 def describe(action: list) -> str:
@@ -126,6 +138,8 @@ class Agent(threading.Thread):
         self.task, self.question = "", ""
         self.story: list = []
         self.told = 0
+        self.files: list = []  # paths the owner attached to this task
+        self.shown = 0  # how many of them this conversation has got
         self.stale = False
         self.need = ("", "")  # what the owner has to allow: ("terminal", its title) or ("risk", a key of RISKY)
         self.allowed: set = set()  # keys of RISKY the owner said Yes to: for the rest of the task, but "pay" only once
@@ -153,12 +167,12 @@ class Agent(threading.Thread):
             self.brain.cancel()
         return True
 
-    def tell(self, text: str, by_owner: bool = True) -> None:
-        """A new task, an answer, something to add, or '' to go on."""
+    def tell(self, text: str, by_owner: bool = True, files=()) -> None:
+        """A new task, an answer, something to add, or '' to go on. files: paths the owner attached to it."""
         self.pause("reading what you said")
         if text.lower().strip(" .!,") not in STOP:
             self.by_owner = by_owner
-            self.said.put(text)
+            self.said.put((text, list(files)))
         elif self.state == "paused":
             self.emit("paused", "you said stop")
         elif self.state == "idle":
@@ -203,11 +217,11 @@ class Agent(threading.Thread):
         self.hands.start()
         self._ready()
         while True:
-            text = self._next()
-            if text is None or (not text and self.state == "idle"):
+            said = self._next()
+            if said is None or (not said[0] and self.state == "idle"):
                 self._ready()
                 continue
-            self._hear(text)
+            self._hear(*said)
             watch = self.watch(self._touched)
             watch.start()
             watch.ready.wait()
@@ -224,8 +238,8 @@ class Agent(threading.Thread):
                 watch.stop()
             self._ready()
 
-    def _next(self) -> str | None:
-        """What the owner says next, or '' when it can go on by itself."""
+    def _next(self) -> tuple | None:
+        """What the owner says next and the files that come with it, or ('', []) when it can go on by itself."""
         while True:
             try:
                 return self.said.get(timeout=0.1)
@@ -237,13 +251,14 @@ class Agent(threading.Thread):
                 self.emit("paused", "you pressed Esc")
             elif self.idle() > REST:
                 self.touched = False
-                return ""
+                return "", []
 
-    def _hear(self, text: str) -> None:
+    def _hear(self, text: str, files=()) -> None:
         yes = bool(YES.match(text.strip()))
         self.allowed.discard("pay")
         if self.state == "idle":
             self.task, self.owner, self.looks_in_task = text, text if self.by_owner else "", 0
+            self.files, self.shown = [], 0
             self.allowed.clear()
             named = TERMINAL.search(self.owner)
             self.hands.terminal_ok = bool(named) and not refused(named[1], self.owner)
@@ -263,6 +278,9 @@ class Agent(threading.Thread):
             added = f'You asked "{self.question}" and the owner answered: {text}' if self.question else f"The owner added: {text}"
             self.task += f"\n{added}"
             self.story.append(added)
+        if files:
+            self.files += files
+            self.story.append(f"The owner attached: {' | '.join(files)}")
         self.question, self.need = "", ("", "")
         self.began = time.monotonic()
         with self.lock:
@@ -280,7 +298,7 @@ class Agent(threading.Thread):
                     self.brain.close()
                 self.brain, self.brain_label = self.make(self.label, SYSTEM), self.label
             self.brain.reset()
-            self.looks = self.told = 0
+            self.looks = self.told = self.shown = 0
             del self.story[:-300]
         except Exception as exc:
             if self.brain:
@@ -289,16 +307,28 @@ class Agent(threading.Thread):
                 raise
             self.emit("error", f"{self.label}: {exc}")
 
-    def _prompt(self, frame) -> str:
+    def _prompt(self, frame) -> tuple:
+        """What a look says, and the attached pictures that this conversation has not got yet."""
         news, self.told = self.story[self.told:][-60:], len(self.story)
+        new, self.shown = self.files[self.shown:], len(self.files)
+        pictures, seen, read = [], [], []
+        for path in new:
+            if (img := win.picture(path)) is not None:
+                pictures.append(win.jpeg(img))
+                seen.append(f"Picture {len(pictures)} is {path}")
+            elif text := beginning(path):
+                read.append(f"{path} begins:\n{text}\n--- {'the file goes on' if len(text) == BEGINNING else 'end of the file'}")
+        if seen:
+            seen.append("The last picture is the screenshot.")
         front = win.user32.GetForegroundWindow()
         others = [t for hwnd, t in win.windows() if hwnd != front]
         return "\n".join([
             f"Task: {self.task}",
+            *([f"Attached by the owner: {' | '.join(self.files)}", *seen, *read] if self.files else []),
             "What happened since your last look:" if self.looks else "So far:", *(news or ["nothing"]),
             f"This is screen {frame.screen} of {self.eyes.count}, {frame.img.shape[1]}x{frame.img.shape[0]}. "
             f"In front, on screen {self.eyes.screen_of(front)}: {win.title(front)[:80] or 'the desktop'}. Also open: {' | '.join(t[:50] for t in others[:10]) or 'nothing'}",
-        ])
+        ]), pictures
 
     def _work(self) -> None:
         """Until the task is finished or the owner stops it. They may be away, so an error does not end it: it tries again."""
@@ -345,7 +375,10 @@ class Agent(threading.Thread):
                 turn["first"] = turn["first"] or time.monotonic() - start
                 self._take(action, frame, run_id, turn)
 
-        if self.state != "running" or not self.brain.ask(self._prompt(frame), frame.jpeg(), on_text):
+        if self.state != "running":
+            return False
+        text, pictures = self._prompt(frame)
+        if not self.brain.ask(text, frame.jpeg(), on_text, pictures):
             return False
         on_text("\n")  # a last line that was cut off
         self.looks += 1

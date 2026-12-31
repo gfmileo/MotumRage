@@ -2,8 +2,10 @@
 
 import ctypes
 import logging
+import os
 import queue
 import sys
+import tempfile
 from pathlib import Path
 
 import brains
@@ -13,9 +15,9 @@ if sys.stderr is None:  # MotumRege.exe has no console, so an error that stops t
     sys.stderr = open(brains.HERE / "MotumRege.log", "a", buffering=1, encoding="utf-8")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QActionGroup, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF
+from PySide6.QtGui import QActionGroup, QColor, QDesktopServices, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF
 from PySide6.QtNetwork import QLocalServer
-from PySide6.QtWidgets import QAbstractButton, QApplication, QFrame, QGraphicsDropShadowEffect, QLineEdit, QMenu, QPushButton, QTextEdit, QWidget
+from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QFrame, QGraphicsDropShadowEffect, QLineEdit, QMenu, QPushButton, QTextEdit, QToolTip, QWidget
 
 import win
 from agent import STOP, Agent, kinds
@@ -24,6 +26,7 @@ from voice import Voice
 ICON = str(Path(__file__).with_name("MotumRege.ico"))
 PLACE = str(brains.HERE / "MotumRege.ini")  # where the owner put the bar, the model they chose, and the last messages
 EDGE, WIDTH, HEIGHT, NOTE = 14, 500, 52, 104  # the bar: room for its shadow, its size, and the most a message below it takes
+MOST = 5  # files that go with one message: what fits in the bar and still leaves room for the words
 STYLE = """
 * { font-family: "Segoe UI Variable Text", "Segoe UI"; }
 QLineEdit { background: transparent; border: none; color: #eef2fb; selection-background-color: #2f6bff; font-size: 16px;
@@ -98,6 +101,47 @@ def draw_go(p: QPainter) -> None:
     p.fillPath(pointer(0.68, 0.2), QColor("#2f7bff"))
 
 
+def draw_clip(p: QPainter, holds: bool) -> None:
+    """A paper clip. Bright while files are attached."""
+    wire = QPainterPath(QPointF(8, 12))
+    for step in ((8, 22), (8, 17, 10, 10, 180, 180), (18, 10.5), (11, 7, 7, 7, 0, 180), (11, 21.5), (11, 19.5, 4, 4, 180, 180), (15, 12)):
+        (wire.lineTo if len(step) == 2 else wire.arcTo)(*step)
+    p.translate(13, 17)
+    p.rotate(40)
+    p.translate(-13, -17)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(QColor("#8fdcff" if holds else "#d3ddf4"), 1.7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.drawPath(wire)
+
+
+def draw_file(p: QPainter, picture: QImage | None, kind: str, pointed: bool) -> None:
+    """An attached file: its picture, or the letters of its kind. Under the pointer it shows the cross that takes it off."""
+    box, shape = QRectF(1, 1, 28, 28), QPainterPath()
+    shape.addRoundedRect(box, 7, 7)
+    p.setClipPath(shape)
+    p.fillRect(box, QColor("#24355f"))
+    if picture:
+        side = min(picture.width(), picture.height())
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.drawImage(box, picture, QRectF((picture.width() - side) / 2, (picture.height() - side) / 2, side, side))
+    else:
+        font = p.font()
+        font.setPixelSize(9)
+        font.setBold(True)
+        p.setFont(font)
+        p.setPen(QColor("#eef2fb"))
+        p.drawText(box, Qt.AlignCenter, kind)
+    if pointed:
+        p.fillRect(box, QColor(10, 18, 48, 200))
+        p.setPen(QPen(QColor("white"), 1.8, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(11, 11), QPointF(19, 19))
+        p.drawLine(QPointF(19, 11), QPointF(11, 19))
+    p.setClipping(False)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(QColor("#8fa6d8"), 1.2))
+    p.drawRoundedRect(box, 7, 7)
+
+
 class Button(QAbstractButton):
     """A button that draws itself. Tab reaches it, Space presses it."""
 
@@ -164,7 +208,6 @@ class Bar(QWidget):
 
         self.words = QLineEdit(self)
         self.words.setAccessibleName("What to do")
-        self.words.setGeometry(EDGE + 56, EDGE + 8, WIDTH - 56 - 72, HEIGHT - 16)
         self.words.returnPressed.connect(self.submit)
         halo(self.words)
         self.wave = Button(self, "", (42, 34), lambda p: draw_wave(p, self.loudness()), self.toggle_mic)
@@ -174,6 +217,12 @@ class Bar(QWidget):
         picture = QIcon(ICON)
         self.logo = Button(self, "", (32, 32), lambda p: picture.paint(p, 1, 1, 30, 30), self.open_menu)
         self.logo.move(EDGE + 12, EDGE + 10)
+        self.files, self.pasted = [], 0  # (path, its button) of what goes with the next message, and how many pictures were pasted
+        self.clip = Button(self, "Attach files. You can also paste them, or drop them on the bar", (26, 34),
+                           lambda p: draw_clip(p, bool(self.files)), self.browse)
+        self.clip.move(EDGE + WIDTH - 88, EDGE + 9)
+        self.setAcceptDrops(True)
+        self.arrange()
         self.note = QTextEdit(self, readOnly=True, frameShape=QFrame.NoFrame, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff)
         self.note.setAccessibleName("Answer")
         self.note.document().setDocumentMargin(0)
@@ -182,7 +231,7 @@ class Bar(QWidget):
         self.answers = [QPushButton(self) for _ in range(2)]
         for button in self.answers:
             button.clicked.connect(lambda _=False, b=button: self.answer(b.text()))
-        for part in (self, self.words, self.wave, self.go, self.logo):
+        for part in (self, self.words, self.wave, self.go, self.logo, self.clip):
             part.installEventFilter(self)
 
         self.sent, self.back, self.typed = self.settings.value("sent", [], type=list), 0, ""  # back: how many messages ago the bar shows
@@ -266,6 +315,56 @@ class Bar(QWidget):
         model = " ".join(self.agent.label.split())
         self.logo.name(f"{model}. Click to change the model or quit" + (f"\n{text}" if text else ""))
 
+    # -- the files that go with a message --------------------------------------------------------
+    def arrange(self) -> None:
+        """The attached files sit before the words, which get the room that is left."""
+        for i, (_, chip) in enumerate(self.files):
+            chip.move(EDGE + 50 + i * 33, EDGE + 11)
+        left = EDGE + 56 + len(self.files) * 33
+        self.words.setGeometry(left, EDGE + 8, EDGE + WIDTH - 98 - left, HEIGHT - 16)
+        self.clip.update()
+
+    def attach(self, paths: list) -> None:
+        for path in map(os.path.normpath, paths):
+            if path in [old for old, _ in self.files]:
+                continue
+            if len(self.files) == MOST:
+                QToolTip.showText(self.clip.mapToGlobal(QPoint(0, 34)), f"The bar holds {MOST} files. For more, name their folder in your message.", self.clip)
+                break
+            name, img = Path(path).name, win.picture(path, 60)
+            picture = None if img is None else QImage(img.data, img.shape[1], img.shape[0], img.strides[0], QImage.Format_BGR888).copy()
+            chip = Button(self, f"{name}. Click to take it off", (30, 30), None, lambda _=False, path=path: (self.detach([path]), self.words.setFocus()))
+            chip.draw = lambda p, chip=chip, picture=picture, kind=(Path(path).suffix[1:] or name)[:4].upper(): draw_file(p, picture, kind, chip.underMouse())
+            chip.setAttribute(Qt.WA_Hover)  # paints again when the pointer comes and goes
+            chip.installEventFilter(self)
+            chip.show()
+            self.files.append((path, chip))
+        self.arrange()
+
+    def detach(self, paths: list) -> None:
+        """Takes these files off the bar again."""
+        for file in [file for file in self.files if file[0] in paths]:
+            self.files.remove(file)
+            file[1].hide()
+            file[1].deleteLater()
+        self.arrange()
+
+    def take(self, data) -> bool:
+        """Attaches the files in what was pasted or dropped, or else its picture. False when it has neither: text goes into the words."""
+        paths = [url.toLocalFile() for url in data.urls() if url.isLocalFile()]
+        if not paths and data.hasImage() and not data.hasText():  # copied cells are text and a picture: they stay text
+            self.pasted += 1
+            # shortcut: the pictures stay in the temp folder. Every start uses the same names again, so they do not add up.
+            path = Path(tempfile.gettempdir(), "MotumRege", f"pasted-{self.pasted}.png")  # a file, so that the model can upload it
+            path.parent.mkdir(exist_ok=True)
+            if QImage(data.imageData()).save(str(path)):
+                paths = [str(path)]
+        self.attach(paths)
+        return bool(paths)
+
+    def browse(self) -> None:
+        self.attach(QFileDialog.getOpenFileNames(self, "Attach files")[0])
+
     # -- what the owner does ---------------------------------------------------------------------
     def submit(self) -> None:
         text = self.words.text().strip()
@@ -310,7 +409,9 @@ class Bar(QWidget):
         self.back = 0
         if self.state == "idle":
             self.task = text
-        self.agent.tell(text, by_owner)
+        files = [path for path, _ in self.files] if by_owner and text.lower().strip(" .!,") not in STOP else []
+        self.agent.tell(text, by_owner, files)
+        self.detach(files)
 
     def pick(self, label: str) -> None:
         self.agent.use(label)
@@ -333,9 +434,20 @@ class Bar(QWidget):
         menu.exec(self.logo.mapToGlobal(self.logo.rect().bottomLeft()))
 
     def eventFilter(self, part, event) -> bool:
-        """Dragging any part of the bar moves it. A click still does what that part does. Up and Down bring sent messages back."""
-        if part is self.words and event.type() == QEvent.KeyPress and event.key() in (Qt.Key_Up, Qt.Key_Down) and self.state != "running":
-            self.recall(1 if event.key() == Qt.Key_Up else -1)
+        """Dragging any part of the bar moves it. A click still does what that part does. Up and Down bring sent messages back.
+        Files and pictures that are pasted or dropped are attached."""
+        if part is self.words and event.type() == QEvent.KeyPress and self.state != "running":
+            if event.key() in (Qt.Key_Up, Qt.Key_Down):
+                self.recall(1 if event.key() == Qt.Key_Up else -1)
+                return True
+            if event.matches(QKeySequence.Paste) and self.take(QApplication.clipboard().mimeData()):
+                return True
+        if event.type() in (QEvent.DragEnter, QEvent.DragMove, QEvent.Drop) and any(url.isLocalFile() for url in event.mimeData().urls()):
+            event.acceptProposedAction()
+            if event.type() == QEvent.Drop:
+                self.take(event.mimeData())
+                self.activateWindow()  # so that the words can be typed next
+                self.words.setFocus()
             return True
         if event.type() == QEvent.MouseButtonPress:
             self.pressed_at = event.globalPosition()

@@ -25,9 +25,28 @@ PTR = ctypes.c_size_t
 TAG = 0x4D52  # marks our own input, so the hook can tell it from the user's
 FPS = 20
 LONG_EDGE = 1280  # size of the picture the model sees
+PICTURES = (".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".tif", ".tiff")
 
 
 # -- eyes ----------------------------------------------------------------------------------------
+def jpeg(img: np.ndarray) -> bytes:
+    return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+
+
+def picture(path: str, edge: int = LONG_EDGE) -> np.ndarray | None:
+    """A picture file, at most `edge` wide and high. None for any other file, and for one that can't be read."""
+    if not path.lower().endswith(PICTURES):
+        return None  # nothing else is opened: it could be a film of many gigabytes
+    try:
+        img = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)  # imread can't open a path with an accent in it
+    except (OSError, cv2.error):
+        return None
+    if img is None:
+        return None
+    k = min(1, edge / max(img.shape[:2]))
+    return cv2.resize(img, (max(1, round(img.shape[1] * k)), max(1, round(img.shape[0] * k))), interpolation=cv2.INTER_AREA)
+
+
 @dataclass
 class Frame:
     img: np.ndarray
@@ -42,7 +61,7 @@ class Frame:
         return (self.grid, self.grid) if self.grid else (self.img.shape[1], self.img.shape[0])
 
     def jpeg(self) -> bytes:
-        return cv2.imencode(".jpg", self.img, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+        return jpeg(self.img)
 
     def to_desktop(self, x: float, y: float) -> tuple:
         """The model's x and y -> 0..1 -> desktop pixel."""

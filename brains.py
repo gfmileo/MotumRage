@@ -159,12 +159,12 @@ class Brain:
     def reset(self) -> None:
         raise NotImplementedError
 
-    def _turn(self, text: str, image: str, on_text) -> None:
+    def _turn(self, text: str, images: list, on_text) -> None:
         raise NotImplementedError
 
-    def ask(self, text: str, jpeg: bytes, on_text) -> bool:
-        """False when cancelled."""
-        self._turn(text, base64.b64encode(jpeg).decode(), on_text)
+    def ask(self, text: str, jpeg: bytes, on_text, pictures=()) -> bool:
+        """False when cancelled. pictures: JPEGs the owner attached, which the model gets before the screenshot."""
+        self._turn(text, [base64.b64encode(image).decode() for image in (*pictures, jpeg)], on_text)
         return not self.cancelled.is_set()
 
     def cancel(self) -> None:
@@ -217,9 +217,9 @@ class Claude(Brain):
         ]
         self._spawn(argv + (["--effort", self.effort] if self.effort else []))
 
-    def _turn(self, text, image, on_text) -> None:
+    def _turn(self, text, images, on_text) -> None:
         self._send({"type": "user", "message": {"role": "user", "content": [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image}},
+            *({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image}} for image in images),
             {"type": "text", "text": text},
         ]}})
         while (msg := self._read()) is not None:
@@ -279,9 +279,9 @@ class Agy(Brain):
         self.sid = self._call("session/new", {"cwd": str(WORK), "mcpServers": []})["sessionId"]
         self._call("session/set_model", {"sessionId": self.sid, "modelId": self.model})
 
-    def _turn(self, text, image, on_text) -> None:
+    def _turn(self, text, images, on_text) -> None:
         rid = self._request("session/prompt", {"sessionId": self.sid, "prompt": [
-            {"type": "image", "mimeType": "image/jpeg", "data": image}, {"type": "text", "text": text}]})
+            *({"type": "image", "mimeType": "image/jpeg", "data": image} for image in images), {"type": "text", "text": text}]})
         while (msg := self._read()) is not None:
             if msg.get("id") == rid and "method" not in msg:
                 if "error" in msg:
@@ -349,9 +349,9 @@ class Codex(Brain):
             "config": {"model_reasoning_effort": self.effort} if self.effort else {},
         })["thread"]["id"]
 
-    def _turn(self, text, image, on_text) -> None:
+    def _turn(self, text, images, on_text) -> None:
         rid = self._request("turn/start", {"threadId": self.thread, "input": [
-            {"type": "image", "url": f"data:image/jpeg;base64,{image}"}, {"type": "text", "text": text}]})
+            *({"type": "image", "url": f"data:image/jpeg;base64,{image}"} for image in images), {"type": "text", "text": text}]})
         turn = None
         while (msg := self._read()) is not None:
             method, params = msg.get("method"), msg.get("params") or {}

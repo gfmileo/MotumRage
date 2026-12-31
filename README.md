@@ -6,7 +6,7 @@ The name is Latin: *motum* is "movement" and *rege* is "control", so *motum rege
 
 Type or say what you want done, and an AI model does it on your Windows computer, with the real mouse and keyboard, in any app.
 
-![The bar: waiting for a task, working on one, asking before it pays, and finished](assets/bar.png)
+![The bar: waiting for a task with two files attached, working on one, asking before it pays, and finished](assets/bar.png)
 
 > [!WARNING]
 > It controls your real computer and works on its own: it clicks, types, sends and submits. It can make mistakes. Read [Staying in control](#staying-in-control) before the first task, and stay with it until you know how it behaves.
@@ -133,6 +133,7 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 ## Using it
 
 - **The bar:** type and press Enter. Click the waves to talk instead (the microphone is off until you do). The up arrow brings your last 10 messages back, the down arrow goes forward again. Click the picture on the left to change the model or quit. Drag any part of the bar to move it anywhere, also to another monitor. It opens there the next time.
+- **Files:** click the paper clip to choose files, paste them with Ctrl+V (also a screenshot or a copied picture), or drop them on the bar. Up to 5 go with your next message. Click one to take it off again. The model sees the pictures, reads the beginning of the texts, and gets the path of every file, so that it can open or upload it: "post this picture on my site", "fill the form in with what is in this file".
 - **Its answers** can be selected and copied when it has finished: drag over them, or press Ctrl+A in them, then Ctrl+C. Long ones scroll.
 
 ### Staying in control
@@ -145,6 +146,8 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 ### What leaves your computer
 
 - While it works on a task, pictures of the monitor it is looking at, your task and the titles of your open windows go to the company behind the model you chose, through its command line. Close what it should not see. The model does not see the bar in its pictures.
+- What you attach goes there too: the path of every file, the pictures, and the first 8000 characters of the texts. Of any other file, such as a PDF, only the path goes, unless the model opens it on the screen.
+- A picture you paste is saved as a file in your temp folder (`%TEMP%\MotumRege`), so that the model can upload it. Every start of the app uses the same names again.
 - Speech becomes text on your computer. The first time you use the microphone, it downloads the speech model (about 150 MB) from Hugging Face.
 - `MotumRege.ini`, beside the program, holds the place of the bar, the model you chose and your last 10 messages as plain text. Delete it while the app is closed to forget them.
 - `MotumRege.log`, beside the program, holds the app's errors with their time, and no screenshots. Read it when the app stopped or went quiet. You can delete it at any time.
