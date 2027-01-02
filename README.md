@@ -135,6 +135,7 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 - **The bar:** type and press Enter. Click the waves to talk instead (the microphone is off until you do). The up arrow brings your last 10 messages back, the down arrow goes forward again. Click the picture on the left to change the model or quit. Drag any part of the bar to move it anywhere, also to another monitor. It opens there the next time.
 - **Files:** click the paper clip to choose files, paste them with Ctrl+V (also a screenshot or a copied picture), or drop them on the bar. Up to 5 go with your next message. Click one to take it off again. The model sees the pictures, reads the beginning of the texts, and gets the path of every file, so that it can open or upload it: "post this picture on my site", "fill the form in with what is in this file".
 - **Its answers** can be selected and copied when it has finished: drag over them, or press Ctrl+A in them, then Ctrl+C. Long ones scroll.
+- **New versions:** when a newer release is out, the bar says so. Click the picture on the left and choose **Update to …**. It downloads the release (about 140 MB), closes, and opens again as the new version. Your settings stay, and a task that runs is finished first.
 
 ### Staying in control
 
@@ -153,6 +154,7 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 - `MotumRege.ini`, beside the program, holds the place of the bar, the model you chose and your last 10 messages as plain text. Delete it while the app is closed to forget them.
 - `MotumRege.log`, beside the program, holds the app's errors with their time, and no screenshots. Read it when the app stopped or went quiet. You can delete it at any time.
 - `agy` saves every screenshot and task text it gets on your computer. The app deletes them when it closes, when you change the model, and at the next start with AGY after a crash.
+- When it opens, and once a day while it stays open, the app you downloaded asks GitHub for the number of the newest release. It sends nothing about you or your computer, but GitHub sees your IP address, as every website does. A new version is downloaded from GitHub only when you choose it.
 - MotumRege itself collects nothing.
 
 ## Models
@@ -183,6 +185,7 @@ To add or change a model, edit `MODELS` in `brains.py`. The first entry is the d
 | Watch | `win.py` | Hooks that notice your own mouse and keyboard, only while the agent is acting |
 | Tasks from other programs | `task.py` | Hands a task to the bar through a named pipe that only your Windows user can open |
 | Voice | `voice.py` | Speech detection and speech to text on this computer. Off until you click the waves |
+| New versions | `update.py` | Asks GitHub for the newest release, and puts it in the app's place when you choose it |
 
 A command line takes one picture per turn, not a video, so the model sees the screen about once a second.
 

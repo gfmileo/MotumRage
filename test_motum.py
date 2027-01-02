@@ -20,6 +20,7 @@ import agent
 import brains
 import motum
 import task
+import update
 import win
 from agent import Agent, Reader, kinds, risk
 
@@ -472,11 +473,54 @@ class PartsTest(unittest.TestCase):
 
     def test_an_error_takes_no_buttons_and_no_question_away(self):
         for state, shown in (("idle", [()]), ("paused", [("Continue", "Stop")]), ("asking", [])):
-            bar = mock.Mock(state=state, voice=None, caller=None, news=queue.Queue())
+            bar = mock.Mock(state=state, voice=None, caller=None, news=queue.Queue(), fetched=False)
             bar.news.put(("error", "offline"))
             with mock.patch.object(win.user32, "GetForegroundWindow", lambda: 0):
                 motum.Bar.tick(bar)
             self.assertEqual(bar.tell_owner.call_args_list, [mock.call("offline", buttons) for buttons in shown], state)
+
+    def test_only_a_release_looks_for_a_newer_one(self):
+        reply = mock.MagicMock()
+        with mock.patch.object(update.urllib.request, "urlopen", return_value=reply) as asked:
+            for mine, went_to, found in (("v1.9.3", "/tag/v1.10.0", "v1.10.0"), ("v1.10.0", "/tag/v1.10.0", ""), ("v2.0.0", "/tag/v1.10.0", ""),
+                                         ("v1.0.0", "/tag/nightly", ""), ("v1.0.0", "", "")):  # the last: no release yet
+                reply.__enter__.return_value.url = update.RELEASES + went_to
+                with mock.patch.object(update, "mine", return_value=mine):
+                    self.assertEqual(update.newer(), found, (mine, went_to))
+            asked.side_effect = OSError("offline")
+            with mock.patch.object(update, "mine", return_value="v1.0.0"):
+                self.assertEqual(update.newer(), "")
+            asked.reset_mock()
+            for mine in ("own build", "main", ""):
+                with mock.patch.object(update, "mine", return_value=mine):
+                    self.assertEqual(update.newer(), "")
+            asked.assert_not_called()  # what is no release asks nobody
+        self.assertEqual(update.mine(), "")  # and the source is none
+
+    def test_an_update_is_offered_and_waits_for_a_task_to_finish(self):
+        with mock.patch.object(win.user32, "GetForegroundWindow", lambda: 0), mock.patch.object(update, "swap") as swap:
+            bar = mock.Mock(state="idle", voice=None, caller=None, news=queue.Queue(), newest="", fetched=False)
+            bar.note.toPlainText.return_value = ""
+            bar.news.put(("newer", "v9.0.0"))
+            motum.Bar.tick(bar)
+            self.assertIn("Update to v9.0.0", bar.tell_owner.call_args[0][0])
+
+            bar = mock.Mock(state="running", voice=None, caller=None, news=queue.Queue(), newest="", fetched=False)
+            for news in (("newer", ""), ("newer", "v9.0.0"), ("fetched", "")):
+                bar.news.put(news)
+            motum.Bar.tick(bar)
+            self.assertEqual(bar.newest, "v9.0.0")
+            bar.tell_owner.assert_not_called()  # it says nothing over a task
+            swap.assert_not_called()
+            bar.state = "idle"
+            motum.Bar.tick(bar)
+            swap.assert_called_once()
+            bar.close.assert_called_once()
+
+        bar = mock.Mock(state="idle", news=queue.Queue(), newest="v9.0.0")
+        with mock.patch.object(update, "fetch", side_effect=OSError("offline")):
+            motum.Bar.upgrade(bar)
+            self.assertEqual([bar.news.get(timeout=5)[0] for _ in range(2)], ["newer", "error"])  # the menu offers it again
 
     def test_up_brings_the_last_ten_messages_back(self):
         with tempfile.TemporaryDirectory() as folder:

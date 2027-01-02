@@ -26,6 +26,7 @@ COLLECT(*parts, name="MotumRege", upx=False)
 out = Path(DISTPATH, "MotumRege")
 for name in ("README.md", "LICENSE", "install-skill.bat"):
     shutil.copy(name, out)
+(out / "version.txt").write_text(version)  # update.py compares it with the newest release
 shutil.copytree("skill", out / "skill")
 shutil.copytree("assets", out / "assets")
 shutil.copytree("licenses", out / "licenses")

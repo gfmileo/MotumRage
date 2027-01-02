@@ -50,6 +50,6 @@ uv pip install pyinstaller==6.22.3
 .venv\Scripts\pyinstaller --noconfirm MotumRege.spec
 ```
 
-This writes `dist\MotumRege.zip`. To release, a maintainer pushes a tag such as `v1.0.1`: GitHub tests, packages and publishes it.
+This writes `dist\MotumRege.zip`. To release, a maintainer pushes a tag such as `v1.0.1`: GitHub tests, packages and publishes it. The apps people have look for exactly that: a tag of the form `v1.2.3`, with a `MotumRege.zip` in its release (`update.py`).
 
 By contributing you agree that your work is under the [MIT license](LICENSE).

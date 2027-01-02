@@ -6,6 +6,7 @@ import os
 import queue
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 import brains
@@ -19,6 +20,7 @@ from PySide6.QtGui import QActionGroup, QColor, QDesktopServices, QIcon, QImage,
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QFrame, QGraphicsDropShadowEffect, QLineEdit, QMenu, QPushButton, QTextEdit, QToolTip, QWidget
 
+import update
 import win
 from agent import STOP, Agent, kinds
 from voice import Voice
@@ -256,6 +258,11 @@ class Bar(QWidget):
         self.clock = QTimer(self, interval=33)
         self.clock.timeout.connect(self.tick)
         self.clock.start()
+        self.newest, self.fetched = "", False  # the tag of a newer release, and whether it is here and waits for the bar to close
+        self.daily = QTimer(self, interval=24 * 3600 * 1000)  # a bar that stays open for days hears of a release too
+        self.daily.timeout.connect(self.look_for_newer)
+        self.daily.start()
+        self.look_for_newer()
 
     def untouchable(self, on: bool) -> None:
         """While the agent works, its clicks go through to what is behind, and closing an app does not put us in front."""
@@ -430,8 +437,31 @@ class Bar(QWidget):
             action.triggered.connect(lambda _=False, name=label: self.pick(name))
         menu.addSeparator()
         menu.addAction("How to set up", lambda: QDesktopServices.openUrl(QUrl("https://github.com/gfmileo/MotumRege#set-up")))
+        if self.newest:
+            menu.addAction(f"Update to {self.newest}", self.upgrade)
         menu.addAction("Quit", self.close)
         menu.exec(self.logo.mapToGlobal(self.logo.rect().bottomLeft()))
+
+    # -- a newer version ---------------------------------------------------------------------------
+    def look_for_newer(self) -> None:
+        threading.Thread(target=lambda: self.news.put(("newer", update.newer())), daemon=True).start()
+
+    def upgrade(self) -> None:
+        """Gets the newer version while the bar stays usable. When it is here and no task runs, the bar closes and the new one opens."""
+        tag, self.newest = self.newest, ""  # the menu offers it again only if this fails
+
+        def get():
+            try:
+                update.fetch(tag)
+                self.news.put(("fetched", ""))
+            except Exception as exc:
+                logging.exception("the update failed")
+                self.news.put(("newer", tag))
+                self.news.put(("error", f"The update did not work: {exc}. Try again from the menu, or download it from {update.RELEASES}"))
+
+        threading.Thread(target=get, daemon=True).start()
+        if self.state == "idle":  # a question and its buttons stay
+            self.tell_owner(f"Getting MotumRege {tag}: about 140 MB. Then the bar closes and the new one opens.")
 
     def eventFilter(self, part, event) -> bool:
         """Dragging any part of the bar moves it. A click still does what that part does. Up and Down bring sent messages back.
@@ -546,6 +576,15 @@ class Bar(QWidget):
                 self.tell_owner(text)
                 self.voice = None
                 self.mic_changed()
+            elif kind == "newer" and text:
+                self.newest = text
+                if self.state == "idle" and not self.note.toPlainText():  # it takes no answer away
+                    self.tell_owner(f"MotumRege {text} is out. To get it, click the picture on the left and choose “Update to {text}”.")
+            elif kind == "fetched":
+                self.fetched = True
+        if self.fetched and self.state == "idle":  # a task that began meanwhile finishes first
+            update.swap()
+            self.close()
         if self.voice:
             self.wave.update()
 
