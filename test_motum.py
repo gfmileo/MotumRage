@@ -92,7 +92,8 @@ class AgentTest(unittest.TestCase):
         self.brain, self.hands = FakeBrain(replies), FakeHands(eyes)
         self.agent = Agent(lambda *news: self.seen.append(news), "fake", eyes, self.hands, FakeWatch, lambda *_: self.brain)
         self.agent.idle, self.agent.escaped = lambda: self.rest, lambda: self.esc
-        self.rest, self.esc = 0.0, False
+        self.rest, self.esc, self.woke = 0.0, False, []
+        self.agent.awake = self.woke.append
         self.agent.start()
         return self.agent
 
@@ -286,6 +287,33 @@ class AgentTest(unittest.TestCase):
         self.assertEqual([text for kind, text in self.seen if kind == "say"], [
             "Trying again in 0 s: fake wrote no action three times in a row", *["Trying again in 0 s: no answer for 60 s"] * 2])
         self.assertIn("done: [\"type\", \"a\"]", self.brain.prompts[-1])  # the new conversation knows how far it got
+
+    def test_a_task_for_the_whole_night_keeps_its_notes_the_time_and_the_computer_awake(self):
+        during = []
+        # 43 looks: with 2 to a conversation, the last one opens a new conversation, long after the note left "So far"
+        self.make(['["say", "row 1 is fine"]["wait", 1]'], [lambda: during.extend(self.woke), '["wait", 1]'], *[['["wait", 1]']] * 40,
+                  ['["done", "ok"]'], ['["done", "next"]'])
+        with mock.patch.object(agent, "LOOKS_PER_CONVERSATION", 2):
+            self.agent.tell("check the rows until 7")
+            self.until("idle", "ok")
+        end = time.time() + 5
+        while len(self.woke) < 2 and time.time() < end:
+            time.sleep(0.005)
+        self.assertEqual((during, self.woke), ([True], [True, False]))
+        first, _, third, *_, last = self.brain.prompts
+        self.assertRegex(first, r"\nIt is \w+ \d\d \w+, \d\d:\d\d\. You began this task 0 h 0 min ago\.\n")
+        self.assertNotIn("Your notes", first + third)  # "So far" still holds it there
+        self.assertIn("You said: row 1 is fine", third)
+        self.assertNotIn("You said: row 1 is fine", last)
+        self.assertIn("Task: check the rows until 7\nYour notes from earlier in this task:\nrow 1 is fine\nSo far:\n", last)
+        with mock.patch.object(agent, "NOTES", 12):  # the oldest go when they get too many
+            for note in ("12345678", "abcdefgh"):
+                self.agent._take(["say", note], frame(), 0, dict(over=False))
+        self.assertEqual(self.agent.notes, ["abcdefgh"])
+        self.agent.tell("something else")  # a new task starts without them
+        self.until("idle", "next")
+        self.assertEqual(self.agent.notes, [])
+        self.assertNotIn("Your notes", self.brain.prompts[-1])
 
     def test_the_owner_can_stop_it_while_it_waits_to_try_again(self):
         def fail(): raise brains.BrainError("offline")
@@ -556,6 +584,10 @@ class PartsTest(unittest.TestCase):
                 start = clock.now
                 hands._do(["wait", ms], frame(), hands.run_id)
                 self.assertEqual(clock.now - start, seconds, ms)
+
+    def test_windows_is_asked_to_stay_awake(self):
+        win.awake(True)
+        self.assertEqual(win.kernel32.SetThreadExecutionState(0x80000000) & 0xFFFFFFFF, 0x80000003)  # it answers with what was set before
 
     def test_open_takes_no_paths_or_commands(self):
         apps = win.Apps.__new__(win.Apps)

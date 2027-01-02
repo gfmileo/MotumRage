@@ -510,6 +510,12 @@ def escaped() -> bool:
     return bool(user32.GetAsyncKeyState(0x1B) & 0x8001)
 
 
+def awake(on: bool) -> None:
+    """While on, Windows does not sleep, turn the screen off or start the screen saver: the model would see nothing.
+    It counts for the thread that calls it, which also has to turn it off."""
+    kernel32.SetThreadExecutionState(0x80000003 if on else 0x80000000)  # ES_CONTINUOUS, with SYSTEM_REQUIRED and DISPLAY_REQUIRED
+
+
 class Watch(threading.Thread):
     """Calls on_user(what) when the user touches the mouse or the keyboard. It only listens and blocks nothing.
     One is started for every run and stopped after it: a hook slows the mouse down a little, which games would feel."""

@@ -93,7 +93,7 @@ Click the picture on the left of the bar and pick one. It remembers your choice.
 
 | You installed | Pick |
 |---|---|
-| Claude | **Claude Sonnet low** (already chosen), **Claude Opus low** or **Claude Haiku** |
+| Claude | **Claude Sonnet low** (already chosen), **Claude Opus low**, **Claude Fable 5.2 low** or **Claude Haiku** |
 | Codex | **Astra 6.3 low** |
 | Antigravity | **AGY Helium low** |
 
@@ -141,6 +141,7 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 - **Stop it:** move the mouse, click, or press any key. It pauses at once, and goes on by itself when you leave both alone for 2 seconds. Esc keeps it paused: then press Continue, type what to change, or press Stop to give the task up. It also waits while you are in the bar.
 - **It works on its own.** What you leave open it decides, and it sends, posts and submits when the task calls for it. To keep it from that, say so ("but don't send it").
 - **It does not stop by itself** before the task is finished, so you can leave it alone for hours. After an error (no internet, plan used up) it tries again, at last every 5 minutes. Only its questions below wait for you: name what it may delete, and the terminal it may type into, and it does not ask. A long task uses your plan until it is finished or you press Esc.
+- **For a whole night,** say how long and what to note: "check the inbox every 15 minutes until 7 and note every mail from Ana". Every look tells it the time, so it goes round again until then and not only once. What it notes stays with it for the whole task (the newest 20,000 characters), so the summary at the end holds what it found hours before. While it works, Windows does not sleep, turn the screen off or start the screen saver. Leave the monitor it works on switched on, dimmed if you like, and do not lock the PC: behind the lock screen it can do nothing.
 - **It asks first** before it pays (each time), before it deletes, overwrites or uninstalls something you did not ask it to, and before it types into a terminal you did not name. One Yes to the last two counts for the whole task. This goes by the name the model gives the button, so it is a safety net, not a guarantee.
 
 ### What leaves your computer
@@ -158,7 +159,7 @@ In the middle of other work, `/motumrege this so that we can continue` is enough
 
 | In the list | Command line |
 |---|---|
-| Claude Sonnet, Opus, Haiku | `claude` |
+| Claude Sonnet, Opus, Fable 5.2, Haiku | `claude` |
 | Astra 6.3 | `codex` |
 | AGY Helium | `agy` |
 

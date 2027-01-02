@@ -11,6 +11,7 @@ MotumRege is a bar on this Windows PC. It looks at the screen and works the mous
 2. **Write it so that it stands alone.** MotumRege sees the screen but not this conversation. Name the app, window or web address, the exact values to enter, and how the screen looks when it is finished. If you need something back, say so: "say the error message it shows".
    - One line, without any ' or " in it.
    - Only what the user asked for. MotumRege sends and submits by itself when the task calls for it, so if the user wants something only written or prepared, say so: "do not send it".
+   - If it is to keep at it for a time, say until when: "every 10 minutes until 7:00". It knows the time.
    - No passwords, keys, codes or card numbers. The user enters those.
 3. **Run it** outside any sandbox, in the foreground, with the longest timeout you can set. It uses the bar that is open, and opens one only if there is none. In PowerShell:
 
@@ -24,7 +25,7 @@ MotumRege is a bar on this Windows PC. It looks at the screen and works the mous
    {run} 'the task'
    ```
 
-   Use no other tool on the screen meanwhile. Stopping the command stops the task.
+   Use no other tool on the screen meanwhile. Stopping the command stops the task, and so does a timeout. A task that may outlast your longest timeout (it waits, watches or checks for hours) you run in the background instead, if your tool can (in Claude Code: `run_in_background`), and read what it printed when it has ended.
 4. **Read what it prints.**
 
    | It prints | It means |

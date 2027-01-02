@@ -28,6 +28,7 @@ SILENCE_S = 60
 MODELS = {
     "Claude  Sonnet low": ("claude", "sonnet", "low"),
     "Claude  Opus low": ("claude", "opus", "low"),
+    "Claude  Fable 5.2 low": ("claude", "claude-fable-5-2", "low"),
     "Claude  Haiku": ("claude", "haiku", ""),
     "AGY  Helium low": ("agy", "gemini-helium-low", ""),
     "Astra 6.3 low": ("codex", "gpt-6.3-astra", "low"),
